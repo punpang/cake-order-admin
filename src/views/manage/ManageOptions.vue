@@ -20,8 +20,18 @@ const list = computed(() => {
 })
 
 const activeOptions = (g) => (g.options || []).filter((o) => o.active !== false)
-// จัดลำดับกลุ่ม (ลำดับนี้ใช้ตอนสร้างออร์เดอร์ด้วย)
-const moveGroup = (g, dir) => moveItem(db.optionGroups, db.optionGroups.indexOf(g), dir)
+// ลำดับจริงในฐานข้อมูล (ไม่ใช่ลำดับหลังกรองค้นหา)
+const pos = (g) => db.optionGroups.indexOf(g) + 1
+const appliesText = (g) => g.appliesTo.map((a) => APPLIES_TO[a]).join(', ')
+// จัดลำดับกลุ่ม (ลำดับนี้ใช้ตอนสร้างออร์เดอร์ด้วย) · ไฮไลต์แถวที่เพิ่งเลื่อนให้เห็นว่าเปลี่ยนแล้ว
+const movedId = ref('')
+let movedTimer = 0
+const moveGroup = (g, dir) => {
+  moveItem(db.optionGroups, db.optionGroups.indexOf(g), dir)
+  movedId.value = g.id
+  clearTimeout(movedTimer)
+  movedTimer = setTimeout(() => (movedId.value = ''), 900)
+}
 // บันเดิ้ลอยู่ในหน้าของตัวเองแล้ว · ที่นี่แค่แสดงจำนวนและลิงก์ไป
 const bundleCount = computed(() => db.bundles.filter((b) => b.active !== false).length)
 
@@ -58,46 +68,47 @@ function save() {
     search-placeholder="ค้นหาชื่อกลุ่ม"
     @add="add"
   >
-    <RouterLink to="/admin/settings/bundles" class="card mb-4 flex items-center gap-3 p-3 transition hover:border-brand-300" data-bundle-link>
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-50 text-warning-700"><AppIcon name="tag" :size="20" /></span>
-      <span class="min-w-0 flex-1">
-        <span class="block font-semibold text-stone-900">บันเดิ้ล (ชุดลดราคา)</span>
-        <span class="block text-sm text-stone-500">{{ bundleCount }} ชุดที่ใช้งาน · ลดราคาเมื่อลูกค้าเลือกตัวเลือกครบชุด</span>
+    <RouterLink to="/admin/settings/bundles" class="mb-4 flex items-center gap-3 rounded-xl bg-warning-50/60 px-3 py-2.5 transition hover:bg-warning-50" data-bundle-link>
+      <AppIcon name="tag" :size="18" class="shrink-0 text-warning-700" />
+      <span class="min-w-0 flex-1 text-sm">
+        <span class="font-semibold text-stone-900">บันเดิ้ล (ชุดลดราคา)</span>
+        <span class="text-stone-500"> · {{ bundleCount }} ชุดที่ใช้งาน</span>
       </span>
       <AppIcon name="next" class="shrink-0 text-stone-500" />
     </RouterLink>
 
-    <p v-if="!list.length" class="card py-10 text-center text-stone-500">ไม่พบกลุ่มตัวเลือก</p>
+    <p class="mb-2 px-1 text-sm text-stone-500">ลำดับนี้ใช้ตอนสร้างออร์เดอร์ ปรับด้วยปุ่ม ▲ ▼</p>
 
-    <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-      <div v-for="g in list" :key="g.id" class="card flex gap-2 p-2 transition hover:border-brand-300" :class="g.active === false ? 'opacity-60' : ''">
-      <RouterLink :to="`/admin/settings/options/${g.id}`" class="block min-w-0 flex-1 rounded-xl p-2 active:scale-[0.99]">
-        <div class="flex items-start gap-3">
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-semibold text-stone-900">{{ g.name }}</span>
-              <span v-if="MAIN_KEYS.includes(g.key)" class="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800">หลัก {{ MAIN_KEYS.indexOf(g.key) + 1 }}</span>
-              <span v-if="g.required" class="rounded-full bg-danger-50 px-2 py-0.5 text-xs font-medium text-danger-700">จำเป็น</span>
-              <span v-if="g.active === false" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-500">ปิดใช้งาน</span>
-            </div>
-            <div class="mt-0.5 text-sm text-stone-500">
-              {{ GROUP_TYPES[g.type] }} · {{ g.appliesTo.map((a) => APPLIES_TO[a]).join(', ') }}
-            </div>
-          </div>
-          <AppIcon name="next" class="mt-1 text-stone-500" />
-        </div>
-        <div v-if="g.type !== 'text'" class="mt-3 flex flex-wrap gap-1.5">
-          <span v-for="o in activeOptions(g).slice(0, 6)" :key="o.id" class="rounded-lg bg-stone-50 px-2 py-1 text-xs text-stone-600">{{ o.name }}</span>
-          <span v-if="activeOptions(g).length > 6" class="rounded-lg bg-stone-50 px-2 py-1 text-xs text-stone-400">+{{ activeOptions(g).length - 6 }}</span>
-          <span v-if="!activeOptions(g).length" class="text-xs text-stone-400">ยังไม่มีตัวเลือก</span>
-        </div>
-      </RouterLink>
-      <span class="flex shrink-0 flex-col justify-center">
-        <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-30" :disabled="db.optionGroups.indexOf(g) === 0" aria-label="เลื่อนขึ้น" @click="moveGroup(g, -1)">▲</button>
-        <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-30" :disabled="db.optionGroups.indexOf(g) === db.optionGroups.length - 1" aria-label="เลื่อนลง" @click="moveGroup(g, 1)">▼</button>
-      </span>
-      </div>
-    </div>
+    <p v-if="!list.length" class="py-10 text-center text-stone-500">ไม่พบกลุ่มตัวเลือก</p>
+
+    <ol v-else class="divide-y divide-stone-200 overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200">
+      <li
+        v-for="g in list"
+        :key="g.id"
+        class="flex items-stretch gap-2 px-3 py-3 transition-colors duration-500"
+        :class="[g.active === false ? 'opacity-60' : '', movedId === g.id ? 'bg-brand-50' : '']"
+      >
+        <span class="w-6 shrink-0 pt-0.5 text-right text-sm font-semibold tabular-nums text-stone-400" aria-hidden="true">{{ pos(g) }}</span>
+        <RouterLink :to="`/admin/settings/options/${g.id}`" class="min-w-0 flex-1 rounded-lg active:opacity-80">
+          <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="font-semibold text-stone-900">{{ g.name }}</span>
+            <span v-if="MAIN_KEYS.includes(g.key)" class="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800">หลัก {{ MAIN_KEYS.indexOf(g.key) + 1 }}</span>
+            <span v-if="g.required" class="rounded-full bg-danger-50 px-2 py-0.5 text-xs font-medium text-danger-700">จำเป็น</span>
+            <span v-if="g.active === false" class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-500">ปิดใช้งาน</span>
+          </span>
+          <span class="mt-0.5 block text-sm text-stone-500">{{ GROUP_TYPES[g.type] }} · {{ appliesText(g) }}</span>
+          <span v-if="g.type !== 'text'" class="mt-2 flex flex-wrap gap-1.5">
+            <span v-for="o in activeOptions(g).slice(0, 6)" :key="o.id" class="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-600">{{ o.name }}</span>
+            <span v-if="activeOptions(g).length > 6" class="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-500">+{{ activeOptions(g).length - 6 }}</span>
+            <span v-if="!activeOptions(g).length" class="text-xs text-stone-400">ยังไม่มีตัวเลือก</span>
+          </span>
+        </RouterLink>
+        <span class="flex shrink-0 flex-col justify-center gap-1">
+          <button type="button" class="flex h-11 w-11 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30" :disabled="db.optionGroups.indexOf(g) === 0" aria-label="เลื่อนขึ้น" @click="moveGroup(g, -1)">▲</button>
+          <button type="button" class="flex h-11 w-11 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30" :disabled="db.optionGroups.indexOf(g) === db.optionGroups.length - 1" aria-label="เลื่อนลง" @click="moveGroup(g, 1)">▼</button>
+        </span>
+      </li>
+    </ol>
 
     <AppModal v-if="open" title="เพิ่มกลุ่มตัวเลือก" @close="open = false">
       <div class="space-y-4">
