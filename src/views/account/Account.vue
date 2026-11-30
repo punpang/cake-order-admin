@@ -187,9 +187,6 @@ function logout() {
         <p class="text-xs text-stone-500">สวัสดี</p>
         <h1 class="truncate text-[22px] leading-tight text-stone-900">{{ me.name }}</h1>
       </div>
-      <button type="button" class="shrink-0 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-brand-800 transition hover:bg-brand-100" @click="switchTab('rewards')">
-        {{ num(me.points) }} คะแนน
-      </button>
     </section>
 
     <!-- สมาชิก: การ์ดบัตร แตะเพื่อพลิกไปแสดงบาร์โค้ดให้พนักงานสแกน -->

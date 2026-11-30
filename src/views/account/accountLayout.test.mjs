@@ -40,8 +40,11 @@ t('การบันทึกโปรไฟล์และปุ่มเป�
   assert.match(script, /async function saveProfile\(\)/)
 })
 
-t('หัวบัญชีแสดงคะแนนและกดไปแท็บคะแนนได้', () => {
-  assert.match(tpl, /@click="switchTab\('rewards'\)"/)
+t('หัวบัญชีไม่ซ้ำคะแนนกับการ์ดสมาชิก และแท็บคะแนนยังอยู่ในเมนู', () => {
+  const header = tpl.slice(tpl.indexOf('<!-- หัวบัญชี -->'), tpl.indexOf('<!-- สมาชิก'))
+  assert.doesNotMatch(header, /คะแนน/)
+  assert.match(tpl, /v-for="t in tabs"/)
+  assert.match(script, /\{ v: 'rewards', l: 'คะแนน' \}/)
 })
 
 t('การ์ดสมาชิกกระชับลง: ความสูงต่ำสุด 10.5rem และตัวเลขคะแนนขนาด text-3xl', () => {
