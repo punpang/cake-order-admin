@@ -280,15 +280,12 @@ export function applyIntendedPct(b, ctx = {}) {
 
 // คัดลอกราคาแยกตามรูปแบบตกแต่ง (โหมดและส่วนลดรายขนาด) จากชุดต้นทางมาใช้กับฟอร์ม · คืนค่าใหม่ ไม่แก้ชุดต้นทาง
 // รูปแบบและขนาดเป็นตัวเลือกกลางของร้าน จึงจับคู่ด้วย id ได้ตรง ๆ · รูปแบบที่ชุดต้นทางไม่มีค่า = ใช้ส่วนลดด้านบน
-export function stylePricingFrom(src, styles = []) {
+export function copyStyleTo(draft, fromId) {
   const copy = (o) => JSON.parse(JSON.stringify(o || {}))
-  const styleMode = {}
-  const styleDiscount = {}
-  for (const st of styles) {
-    styleMode[st.id] = src && isOwnStyle(src, st.id) ? 'own' : 'central'
-    styleDiscount[st.id] = copy(src?.styleDiscount?.[st.id])
+  return {
+    mode: draft?.styleMode?.[fromId] === 'own' ? 'own' : 'central',
+    discount: copy(draft?.styleDiscount?.[fromId]),
   }
-  return { styleMode, styleDiscount }
 }
 
 // ส่วนลดรายขนาดของแท็บหนึ่งจากชุดต้นทาง (scopeKey 'all' = ส่วนลดกลาง · อย่างอื่น = id ประเภท) · คืนเฉพาะขนาดที่มีค่า ไม่แก้ชุดต้นทาง
