@@ -133,7 +133,7 @@ const isOn = (g, o) =>
           class="relative inline-flex max-w-full gap-1.5 rounded-xl border text-left transition active:scale-[0.98]"
           :class="[compact ? 'min-h-9 px-2.5 py-1 text-[0.8125rem]' : 'min-h-11 px-3 py-2 text-sm', isOn(g, o) ? 'border-brand-500 bg-brand-50 text-brand-800 ring-1 ring-brand-500' : (badgeOf(g, o)?.state === 'partner' ? 'border-warning-700 bg-warning-50 text-stone-800 ring-2 ring-warning-200 motion-safe:animate-pulse' : (badgeOf(g, o) ? 'border-dashed border-warning-700 bg-warning-50/40 text-stone-800' : 'border-stone-200 bg-white text-stone-700 hover:border-brand-300')), tagOf(g, o) || pairOf(g, o) ? 'flex-col items-start' : 'items-center']"
           :title="tagOf(g, o) ? `${tagOf(g, o).single ? 'ลดเพิ่ม' : 'บันเดิ้ล'}: ${tagOf(g, o).names.join(', ')}` : null"
-          :data-bundle-tag="tagOf(g, o)?.state || null"
+          :data-bundle-tag="badgeOf(g, o)?.state || null"
           :disabled="isLocked(g, o)"
           :aria-disabled="isLocked(g, o)"
           :data-locked="isLocked(g, o) || null"
