@@ -298,14 +298,3 @@ export function discountFrom(src, scopeKey, sizes = []) {
   }
   return out
 }
-
-// ส่วนลดรายขนาดของแท็บหนึ่งจากชุดต้นทาง (scopeKey 'all' = ส่วนลดกลาง · อย่างอื่น = id ประเภท) · คืนเฉพาะขนาดที่มีค่า ไม่แก้ชุดต้นทาง
-export function discountFrom(src, scopeKey, sizes = []) {
-  const m = scopeKey === 'all' ? src?.discount : src?.typeDiscount?.[scopeKey]
-  const out = {}
-  for (const sz of sizes) {
-    const v = m?.[sz.id]
-    if (v != null && v !== '') out[sz.id] = Number(v)
-  }
-  return out
-}
