@@ -1,6 +1,6 @@
 // ทดสอบการซิงก์ฝั่งตรงข้ามของกติกา allow · รัน: node src/lib/optionAllowMirror.test.mjs
 import assert from 'node:assert/strict'
-import { mirrorAllowUpdates } from './optionAllow.js'
+import { mirrorAllowUpdates, excludedBy } from './optionAllow.js'
 
 let fail = 0
 const t = (name, fn) => {
@@ -63,6 +63,28 @@ t('การเอาออกทำให้ฝั่งตรงข้าม�
 t('ตัวเลือกใหม่ที่ยังไม่มี id ไม่ซิงก์', () => {
   const r = mirrorAllowUpdates(groups(), 'side', { allow: { center: ['wcn'] } })
   assert.deepEqual(r, { updates: [], error: '' })
+})
+
+t('excludedBy: ตัวเลือกผู้สมัครไม่จำกัดกลุ่มของเจ้าของ → ไม่ถูกปิด', () => {
+  assert.equal(excludedBy(groups(), 'side', 'wc', 'center', 'wcn'), false)
+})
+
+t('excludedBy: ผู้สมัครจำกัดแล้วรวมเจ้าของ → ไม่ถูกปิด', () => {
+  const g = groups()
+  g[1].options[0].allow = { side: ['wc', 'dk'] }
+  assert.equal(excludedBy(g, 'side', 'wc', 'center', 'wcn'), false)
+})
+
+t('excludedBy: ผู้สมัครจำกัดแล้วไม่รวมเจ้าของ → ถูกปิด', () => {
+  const g = groups()
+  g[1].options[0].allow = { side: ['dk'] }
+  assert.equal(excludedBy(g, 'side', 'wc', 'center', 'wcn'), true)
+})
+
+t('excludedBy: ไม่มี id ของตัวเลือกที่แก้ (ตัวเลือกใหม่) → ไม่ถูกปิด', () => {
+  const g = groups()
+  g[1].options[0].allow = { side: ['dk'] }
+  assert.equal(excludedBy(g, 'side', undefined, 'center', 'wcn'), false)
 })
 
 if (fail) {
