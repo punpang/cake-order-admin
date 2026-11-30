@@ -4,6 +4,7 @@ import { confirmDeactivate } from '../../lib/confirm'
 import { computed, reactive, ref } from 'vue'
 import { db, findGroup, saveGroup, saveOption, saveBundle, saveShopSettings, moveItem, moveItemTo } from '../../data/store'
 import { CASH_KINDS, CASH_LABEL, cashSettingsOf } from '../../lib/cashService'
+import { allowConflict } from '../../lib/optionAllow'
 import { styleRowsOf, applyStyleRow, styleSuggestion } from '../../lib/bundleByOption'
 import { showToast } from '../../lib/toast'
 import { GROUP_TYPES, APPLIES_TO, MAIN_KEYS } from '../../lib/constants'
@@ -190,7 +191,9 @@ function toggleGroup(gid) {
 const sizeLimit = computed(() => db.optionGroups.filter((x) => x.key === 'size' || x.key === 'shape'))
 // รูปทรง: ตั้งได้เฉพาะขนาดที่เปิดให้ (ผลกระทบสองทาง เหมือนรูปแบบตกแต่ง)
 const sizeOnly = computed(() => db.optionGroups.filter((x) => x.key === 'size'))
-const allowGroups = computed(() => (isType.value ? limitGroups.value : isShape.value ? sizeOnly.value : sizeLimit.value))
+// ตัวเลือกทั่วไป: จำกัดได้ด้วยตัวเลือกย่อยของกลุ่มอื่นทั้งหมด (ไม่รวมกลุ่มของตัวเลือกนี้เอง)
+const otherGroups = computed(() => db.optionGroups.filter((x) => x.id !== group.value?.id && x.options?.length))
+const allowGroups = computed(() => (isType.value ? limitGroups.value : isShape.value ? sizeOnly.value : isStyle.value ? sizeLimit.value : otherGroups.value))
 const allowOn = (lg, oid) => !o.allow[lg.id] || o.allow[lg.id].includes(oid)
 function toggleAllow(lg, oid) {
   const cur = o.allow[lg.id] ? [...o.allow[lg.id]] : lg.options.map((x) => x.id)
@@ -209,10 +212,11 @@ async function saveO() {
   const data = { ...o }
   if (!isType.value) delete data.images
   if (!isStyle.value) delete data.groups
-  if (!isType.value && !isStyle.value && !isShape.value) delete data.allow
-  else {
+  {
     for (const lg of allowGroups.value) if (data.allow[lg.id] && !data.allow[lg.id].length) return (oError.value = `เลือก${lg.name}อย่างน้อย 1 อย่าง`)
   }
+  const conflict = allowConflict(db.optionGroups, group.value.id, data)
+  if (conflict) return (oError.value = conflict)
   if (!(await confirmDeactivate(group.value.options, o, o.name))) return
   if (JSON.stringify(cashDraft.services) !== JSON.stringify(cashSettingsOf(db.shop).services)) saveShopSettings({ ...db.shop, cashService: JSON.parse(JSON.stringify(cashDraft)) })
   if (isStyle.value && o.id) {
@@ -447,6 +451,15 @@ async function saveO() {
           </div>
         </template>
 
+        <div v-if="!isType && !isStyle && !isShape && otherGroups.length" class="space-y-3">
+          <div v-for="lg in otherGroups" :key="lg.id">
+            <div class="label">{{ lg.name }} ที่ใช้ร่วมกับตัวเลือกนี้ได้</div>
+            <div class="flex flex-wrap gap-2">
+              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
+            </div>
+          </div>
+          <p class="text-xs text-stone-400">ชิปที่ไม่ติดคือตัวเลือกที่ใช้ร่วมกับตัวเลือกนี้ไม่ได้ · ติดทุกชิปคือไม่จำกัด · การจำกัดมีผลทั้งสองทาง</p>
+        </div>
         <div v-if="isType">
           <div class="label">รูปเค้ก (แสดงที่หน้าร้าน)</div>
           <ImageUploader v-model="o.images" :max="6" />
