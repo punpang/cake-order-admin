@@ -577,9 +577,9 @@ async function saveO() {
         </div>
         <RecipeEditor v-model="o.recipe" />
         <AppSwitch v-model="o.active" label="ใช้งาน (แสดงตอนสร้างออร์เดอร์)" class="flex" />
-        <p v-if="oError" class="flex items-center gap-2 text-sm text-danger-700"><AppIcon name="alert" :size="16" /> {{ oError }}</p>
       </div>
       <template #footer>
+        <p v-if="oError" role="alert" class="flex w-full items-center gap-2 text-sm text-danger-700"><AppIcon name="alert" :size="16" /> {{ oError }}</p>
         <button class="btn-outline flex-1 sm:flex-none" @click="oOpen = false">ยกเลิก</button>
         <button class="btn-primary flex-1 sm:flex-none" @click="saveO">บันทึก</button>
       </template>
