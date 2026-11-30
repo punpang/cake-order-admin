@@ -116,7 +116,8 @@ watch(() => [props.kind, props.id], () => (cur.value = 0))
     <div v-if="!item" class="empty">ไม่พบเมนูนี้ (อาจปิดการขายแล้ว) <RouterLink to="/menu" class="text-brand-700 underline">กลับไปเมนู</RouterLink></div>
 
     <div v-else class="grid gap-6 md:grid-cols-2">
-      <div v-if="item.custom" class="sticky top-14 z-10 -mx-4 bg-cream/95 px-4 pt-1 pb-2 shadow-[0_6px_10px_-8px_rgb(63_46_46/0.35)] backdrop-blur md:top-20 md:z-0 md:mx-0 md:self-start md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none" aria-label="รูปตัวอย่างเค้ก">
+      <div v-if="item.custom" id="cake-sheet-slot" class="hidden md:col-start-1 md:row-start-1 md:block"></div>
+      <div v-if="item.custom" class="sticky top-14 z-10 -mx-4 md:col-start-1 md:row-start-2 bg-cream/95 px-4 pt-1 pb-2 shadow-[0_6px_10px_-8px_rgb(63_46_46/0.35)] backdrop-blur md:top-20 md:z-0 md:mx-0 md:self-start md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none" aria-label="รูปตัวอย่างเค้ก">
         <p v-if="!complete" class="rounded-2xl bg-[#fff1d6] p-3 text-sm text-stone-800" role="status" aria-label="เลือกให้ครบก่อนดูรูปตัวอย่าง">
           <b>เลือกให้ครบ {{ st.total }} หัวข้อก่อน จึงจะแสดงรูปตัวอย่าง</b>
           <span class="block text-xs md:text-sm">เลือกแล้ว {{ st.total - st.missing.length }}/{{ st.total }} · ขาด: {{ st.missing.join(', ') }}</span>
@@ -138,7 +139,7 @@ watch(() => [props.kind, props.id], () => (cur.value = 0))
         </div>
       </div>
 
-      <div>
+      <div class="md:col-start-2 md:row-span-2 md:row-start-1">
         <h1 class="text-[28px] leading-tight text-stone-900">{{ item.title }}</h1>
         <p class="text-sm text-stone-600">{{ item.sub }}</p>
         <div class="mt-3"><StorePrice :price="item.price" :regular="item.regular" :from="item.from" /></div>

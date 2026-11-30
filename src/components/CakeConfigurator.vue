@@ -139,6 +139,9 @@ const missing = computed(() => {
   return out
 })
 const ready = computed(() => !missing.value.length)
+// บนเดสก์ท็อปย้ายใบสั่งไปคอลัมน์ซ้ายบนของหน้า (#cake-sheet-slot) · มือถือแสดงในฟอร์มตามเดิม
+const desktop = ref(typeof matchMedia === 'function' ? matchMedia('(min-width: 768px)').matches : false)
+if (typeof matchMedia === 'function') matchMedia('(min-width: 768px)').addEventListener('change', (e) => (desktop.value = e.matches))
 // จำนวนหัวข้อจำเป็นทั้งหมด (ตามที่ตั้งในหลังบ้าน) + ที่ยังขาด ส่งให้หน้าเว็บ
 const requiredTotal = computed(() => groups.value.filter((g) => g.required && g.type !== 'text').length)
 watch([missing, requiredTotal], () => emit('status', { missing: [...missing.value], total: requiredTotal.value }), { immediate: true })
@@ -188,6 +191,7 @@ const scopesFor = (t) => ({ tier: { typeId: typeOptOf(t)?.id || null, styleId: s
       </button>
     </div>
     <div v-show="open" id="cfg-body" class="space-y-3">
+      <Teleport to="#cake-sheet-slot" defer :disabled="!desktop">
       <div class="rounded-3xl border border-stone-200/70 bg-white p-3.5" aria-label="ใบสั่งทำ" data-order-sheet>
         <div class="mb-2 flex items-baseline justify-between gap-2">
           <span class="text-sm font-semibold text-stone-800">ใบสั่งทำ</span>
@@ -201,6 +205,7 @@ const scopesFor = (t) => ({ tier: { typeId: typeOptOf(t)?.id || null, styleId: s
           </li>
         </ul>
       </div>
+      </Teleport>
 
       <slot name="types" />
 
