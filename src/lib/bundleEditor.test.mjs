@@ -1,6 +1,6 @@
 // ทดสอบตัวช่วยหน้าบันเดิ้ล · รัน: node src/lib/bundleEditor.test.mjs
 import assert from 'node:assert/strict'
-import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal, copyStyleTo, discountFrom } from './bundleEditor.js'
+import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal, copyStyleTo, discountFrom, styleUsableFor, styleMissingGroups } from './bundleEditor.js'
 
 let fail = 0
 const t = (name, fn) => {
@@ -167,6 +167,21 @@ t('คัดลอกส่วนลดรายขนาดของแท็�
   assert.deepEqual(discountFrom(src, 't3', sizes), {})
   // ไม่มีชุดต้นทาง = ว่าง
   assert.deepEqual(discountFrom(null, 'all', sizes), {})
+})
+
+t('รูปแบบตกแต่งใช้กับชุดตามหัวข้อที่เปิดไว้', () => {
+  const b = { items: [{ groupId: 'gA', optionId: 'o1' }, { groupId: 'gB', optionId: 'o2' }] }
+  // ไม่จำกัดหัวข้อ = ใช้ได้ทุกชุด
+  assert.equal(styleUsableFor({ groups: [] }, b), true)
+  assert.equal(styleUsableFor({}, b), true)
+  // ทุกหัวข้อของชุดเปิดไว้ = ใช้ได้
+  assert.equal(styleUsableFor({ groups: ['gA', 'gB', 'gC'] }, b), true)
+  // มีหัวข้อหนึ่งของชุดที่ปิดอยู่ = ใช้ไม่ได้ และบอกหัวข้อที่ขาด
+  assert.equal(styleUsableFor({ groups: ['gA'] }, b), false)
+  assert.deepEqual(styleMissingGroups({ groups: ['gA'] }, b), ['gB'])
+  assert.deepEqual(styleMissingGroups({ groups: [] }, b), [])
+  // ชุดที่ยังไม่มีตัวเลือก = ใช้ได้
+  assert.equal(styleUsableFor({ groups: ['gA'] }, { items: [] }), true)
 })
 
 console.log(fail ? `${fail} FAILED` : 'ALL PASS')

@@ -7,7 +7,7 @@ import { confirmDeactivate } from '../../lib/confirm'
 import { showToast } from '../../lib/toast'
 import { qty } from '../../lib/format'
 import { MAIN_KEYS } from '../../lib/constants'
-import { autoBundleName, bahtText, checkBundle, discountFrom, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, copyStyleTo, validPct } from '../../lib/bundleEditor'
+import { autoBundleName, bahtText, checkBundle, discountFrom, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, copyStyleTo, styleMissingGroups, styleUsableFor, validPct } from '../../lib/bundleEditor'
 import { recommendPrice, subSuggestions } from '../../lib/bundleAdvice'
 import ManageShell from '../../components/ManageShell.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -223,6 +223,10 @@ function copyScopeDiscount() {
 // ---------- 5 รูปแบบตกแต่ง (ไม่บังคับ) ----------
 const hasOwnStyle = computed(() => styles.value.some((st) => draft.styleMode[st.id] === 'own'))
 const copyCandidates = computed(() => db.bundles.filter((b) => b.id !== draft.id))
+// รูปแบบที่หัวข้อของชุดยังไม่ได้เปิดไว้ในหน้าตั้งค่ารูปแบบ → ราคาของรูปแบบนี้ใช้ไม่ได้
+const styleGroupId = computed(() => db.optionGroups.find((g) => g.key === 'style')?.id || '')
+const blockedStyle = (st) => !styleUsableFor(st, draft)
+const blockedNames = (st) => styleMissingGroups(st, draft).map((gid) => db.optionGroups.find((g) => g.id === gid)?.name || '').filter(Boolean).join(', ')
 // คัดลอกโหมดและราคาจากรูปแบบอื่นในชุดเดียวกันมาที่การ์ดนี้ · ยังไม่บันทึกจนกว่าจะกดบันทึกบันเดิ้ล
 const styleCopyFrom = reactive({})
 function copyStyleWithin(toId) {
@@ -513,30 +517,39 @@ async function save() {
         </summary>
         <p class="mt-2 text-sm text-stone-500">ปกติใช้ส่วนลดด้านบน · ถ้ารูปแบบนี้ต้องลดต่างออกไป ให้เลือก "ราคาของรูปแบบนี้" แล้วกรอกส่วนลดแยก (ช่องว่าง = ไม่ลดในขนาดนั้น)</p>
         <div class="mt-3 space-y-3">
-          <div v-for="st in styles" :key="st.id" class="rounded-xl border border-stone-200 p-3">
+          <div v-for="st in styles" :key="st.id" class="rounded-xl border border-stone-200 p-3" :class="blockedStyle(st) ? 'opacity-80' : ''" :data-style-card="st.id" :data-style-blocked="blockedStyle(st) ? 'true' : null">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="min-w-0 flex-1 font-medium text-stone-800">{{ st.name }}</span>
+              <span class="min-w-0 flex-1 font-medium text-stone-800">
+                {{ st.name }}
+                <span v-if="blockedStyle(st)" class="ml-1 rounded-full bg-warning-50 px-2 py-0.5 text-xs font-normal text-warning-800" data-style-blocked-badge>ใช้ไม่ได้กับชุดนี้</span>
+              </span>
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="m in [{ v: 'central', l: 'ใช้ส่วนลดด้านบน' }, { v: 'own', l: 'ราคาของรูปแบบนี้' }]"
                   :key="m.v"
                   type="button"
-                  class="chip"
+                  class="chip disabled:opacity-40"
                   :class="draft.styleMode[st.id] === m.v ? 'chip-on' : 'chip-off'"
                   :aria-pressed="draft.styleMode[st.id] === m.v"
+                  :disabled="m.v === 'own' && blockedStyle(st)"
                   :data-style-mode="`${st.id}:${m.v}`"
                   @click="draft.styleMode[st.id] = m.v"
                 >{{ m.l }}</button>
               </div>
             </div>
+            <p v-if="blockedStyle(st)" class="mt-2 text-xs text-warning-800" data-style-blocked-note>
+              ปิดอยู่: รูปแบบนี้ยังไม่เปิดหัวข้อ "{{ blockedNames(st) }}" ของชุดนี้ ราคาของรูปแบบนี้จึงเลือกไม่ได้
+              <RouterLink v-if="styleGroupId" :to="`/admin/settings/options/${styleGroupId}`" class="font-medium underline" data-style-blocked-link>เปิดหัวข้อที่ตั้งค่ารูปแบบ</RouterLink>
+              (ตัวเลือก → รูปแบบตกแต่ง → เลือกหัวข้อที่ต้องการ)
+            </p>
             <div class="mt-2 flex flex-wrap items-center gap-2" :data-style-copy="st.id">
-              <select v-model="styleCopyFrom[st.id]" class="input h-9 min-w-0 flex-1 text-sm" :aria-label="`คัดลอกราคาให้ ${st.name} จากรูปแบบอื่น`">
+              <select v-model="styleCopyFrom[st.id]" :disabled="blockedStyle(st)" class="input h-9 min-w-0 flex-1 text-sm disabled:opacity-40" :aria-label="`คัดลอกราคาให้ ${st.name} จากรูปแบบอื่น`">
                 <option value="">คัดลอกราคาจากรูปแบบอื่น…</option>
                 <option v-for="o in styles.filter((x) => x.id !== st.id)" :key="o.id" :value="o.id">{{ o.name }}</option>
               </select>
-              <button type="button" class="btn-soft h-9 shrink-0 px-3 text-sm disabled:opacity-40" :disabled="!styleCopyFrom[st.id]" :data-style-copy-btn="st.id" @click="copyStyleWithin(st.id)">คัดลอก</button>
+              <button type="button" class="btn-soft h-9 shrink-0 px-3 text-sm disabled:opacity-40" :disabled="blockedStyle(st) || !styleCopyFrom[st.id]" :data-style-copy-btn="st.id" @click="copyStyleWithin(st.id)">คัดลอก</button>
             </div>
-            <div v-if="draft.styleMode[st.id] === 'own'" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div v-if="draft.styleMode[st.id] === 'own' && !blockedStyle(st)" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <label v-for="sz in sizes" :key="sz.id" class="text-xs text-stone-500">
                 {{ sz.name }} (บาท)
                 <MoneyInput v-model="draft.styleDiscount[st.id][sz.id]" class="input mt-1 h-10 px-2" :data-style-disc="`${st.id}:${sz.id}`" placeholder="0" />
