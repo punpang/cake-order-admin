@@ -1107,7 +1107,7 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
       <button v-if="native" type="button" class="btn-soft ml-auto h-9 px-3 text-sm" @click="deviceOpen = true">เครื่องพิมพ์/จอ</button>
       <button v-if="shift && can('useLoyalty')" type="button" class="btn-soft ml-2 h-10 px-3 text-sm max-sm:ml-auto max-sm:w-10 max-sm:px-0" aria-label="มอบของรางวัล" @click="openRedeem"><AppIcon name="star" :size="16" /> <span class="max-sm:sr-only">มอบของรางวัล</span></button>
       <template v-if="shift && tab === 'sell' && can('useLoyalty') && !needMemberChoice">
-        <button type="button" class="btn-soft ml-2 h-9 max-w-[12rem] truncate px-3 text-sm" :aria-label="member ? 'เปลี่ยนสมาชิก' : 'เลือกสมาชิก'" @click="memberSearchOpen = true">{{ member ? `สมาชิก: ${member.name}` : '+ สมาชิก' }}</button>
+        <button type="button" class="btn-soft ml-2 h-9 max-w-[12rem] truncate px-3 text-sm max-sm:order-[10000] max-sm:ml-0 max-sm:w-full max-sm:max-w-none" :aria-label="member ? 'เปลี่ยนสมาชิก' : 'เลือกสมาชิก'" @click="memberSearchOpen = true">{{ member ? `สมาชิก: ${member.name}` : '+ สมาชิก' }}</button>
         <button v-if="member" type="button" class="btn-soft h-9 w-9 shrink-0 text-sm" aria-label="เอาสมาชิกออก" @click="clearMemberPick">✕</button>
         <span v-if="member && staffCard.enabled" role="group" aria-label="ระดับสมาชิกที่หน้าขาย" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-brand-50 px-3 text-sm text-brand-900"><b>{{ staffCard.levelName }}</b><span>· x{{ staffCard.mult }}</span><span v-if="staffCard.mode === 'shadow'" class="rounded-full bg-warning-100 px-2 py-0.5 text-xs font-medium text-warning-800">ทดลอง</span></span>
       </template>
