@@ -9,7 +9,7 @@ import ManageShell from '../../components/ManageShell.vue'
 import AppIcon from '../../components/AppIcon.vue'
 import AppSwitch from '../../components/AppSwitch.vue'
 
-// หน้ารายการบันเดิ้ล (ชุดลดราคาตัวเลือก): ดูว่าแต่ละชุดลดเท่าไหร่ในแต่ละขนาด แตะการ์ดเพื่อแก้ไข
+// หน้ารายการบันเดิ้ล (ชุดลดราคาตัวเลือก): ตารางส่วนลดรายขนาด เทียบแถวต่อชุดได้ แตะชื่อชุดเพื่อแก้ไข
 const router = useRouter()
 const q = ref('')
 const inactive = ref(false)
@@ -86,13 +86,9 @@ async function link(b) {
     search-placeholder="ค้นหาชื่อชุดหรือตัวเลือก"
     @add="router.push('/admin/settings/bundles/new')"
   >
-    <section class="card mb-4 flex items-start gap-3 p-4">
-      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-50 text-warning-700"><AppIcon name="tag" :size="20" /></span>
-      <p class="min-w-0 text-sm text-stone-600">
-        <b class="text-stone-900">บันเดิ้ล = ชุดลดราคา</b> · ลูกค้าเลือกตัวเลือกในชุดให้ครบ ก็ได้ส่วนลดตามขนาดเค้ก
-        แตะการ์ดเพื่อดูราคาปกติและราคาหลังลดของแต่ละขนาด
-      </p>
-    </section>
+    <p class="mb-4 px-1 text-sm text-stone-600">
+      <b class="text-stone-900">บันเดิ้ล = ชุดลดราคา</b> · ลูกค้าเลือกตัวเลือกในชุดให้ครบ ก็ได้ส่วนลดตามขนาดเค้ก · แตะชื่อชุดเพื่อแก้ไข
+    </p>
     <RouterLink to="/admin/settings/bundles/by-option" class="btn-outline mb-4 flex w-full justify-center" data-by-option-link>ดูบันเดิ้ลตามตัวเลือกรอง</RouterLink>
 
     <div class="mb-3 flex flex-wrap gap-1.5" data-bundle-filters>
@@ -129,71 +125,79 @@ async function link(b) {
     </div>
     <p v-else-if="!list.length" class="card py-10 text-center text-stone-500">ไม่พบบันเดิ้ลที่ตรงกับคำค้น</p>
 
-    <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <div v-else class="overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200" :style="{ '--n': ctx.sizes.length }">
       <article
         v-for="r in list"
         :key="r.b.id"
-        class="card flex flex-col p-0 transition hover:border-brand-300"
+        class="grid grid-cols-2 items-center gap-2 border-t border-stone-200 p-3 first:border-t-0 md:grid-cols-[minmax(0,2.4fr)_repeat(var(--n),minmax(0,1fr))] md:px-4"
         :class="r.b.active === false ? 'opacity-70' : ''"
         :data-bundle-card="r.b.id"
       >
-        <RouterLink :to="`/admin/settings/bundles/${r.b.id}`" class="block flex-1 rounded-t-2xl p-4 active:scale-[0.995]">
-          <div class="flex flex-wrap items-start gap-2">
-            <h2 class="min-w-0 flex-1 text-base font-semibold break-words text-stone-900">{{ r.b.name }}</h2>
+        <RouterLink :to="`/admin/settings/bundles/${r.b.id}`" class="col-span-full block min-w-0 rounded-lg md:col-auto">
+          <span class="flex flex-wrap items-center gap-2">
+            <span class="min-w-0 flex-1 text-base font-semibold break-words text-stone-900">{{ r.b.name }}</span>
             <span v-if="r.b.active === false" class="shrink-0 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-600">ปิดอยู่</span>
             <span v-else class="shrink-0 rounded-full bg-success-50 px-2.5 py-0.5 text-xs font-medium text-success-800">ใช้งาน</span>
-          </div>
-          <p class="mt-1 text-xs text-stone-500">{{ r.s.scope }}</p>
-          <ul class="mt-2.5 flex flex-wrap gap-1.5" aria-label="ตัวเลือกในชุด">
+          </span>
+          <span class="mt-0.5 block text-xs text-stone-500">{{ r.s.scope }}</span>
+          <ul class="mt-2 flex flex-wrap gap-1.5" aria-label="ตัวเลือกในชุด">
             <li
               v-for="i in r.s.items"
               :key="i.key"
-              class="rounded-lg px-2 py-1 text-xs break-words"
-              :class="i.off ? 'bg-danger-50 text-danger-700' : 'bg-stone-50 text-stone-700'"
+              class="rounded-md px-2 py-0.5 text-xs break-words"
+              :class="i.off ? 'bg-danger-50 text-danger-700' : 'bg-stone-100 text-stone-700'"
             >
               <span v-if="i.group" class="text-stone-500">{{ i.group }}: </span>{{ i.name }}<span v-if="i.off"> (ปิดอยู่)</span>
             </li>
           </ul>
-          <dl class="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-            <div v-for="z in r.s.sizes" :key="z.id" class="rounded-lg bg-stone-50 px-2.5 py-1.5">
-              <dt class="text-xs text-stone-500">{{ z.name }}</dt>
-              <dd class="text-sm font-semibold" :class="z.amount > 0 ? 'text-success-700' : 'text-stone-400'">
-                {{ z.amount > 0 ? `ลด ${bahtText(z.amount)}` : 'ยังไม่ตั้ง' }}
-              </dd>
-              <dd v-if="z.hasOverride" class="text-xs text-warning-800">มีราคาแยกประเภท</dd>
-            </div>
-          </dl>
-          <p v-if="!r.s.hasDiscount" class="mt-2 text-xs font-medium text-warning-800">ยังไม่มีส่วนลด · ชุดนี้จะยังไม่ทำงาน</p>
-          <p v-if="r.s.hasOff" class="mt-2 text-xs font-medium text-danger-700">มีตัวเลือกในชุดที่ปิดอยู่ · ลูกค้าเลือกไม่ได้</p>
-          <p v-if="r.dup" class="mt-2 text-xs font-medium text-danger-700" data-dup-warning>ตัวเลือกซ้ำกับ "{{ r.dup.name }}"{{ r.dup.active === false ? ' (ปิดอยู่)' : '' }} · ควรแก้หรือลบชุดใดชุดหนึ่ง</p>
-          <p v-if="r.over.length" class="mt-2 text-xs font-medium text-danger-700" data-over-warning>ลดเกินราคาปกติ: {{ r.over[0] }}{{ r.over.length > 1 ? ' (และอีก ' + (r.over.length - 1) + ' รายการ)' : '' }} · หน้าร้านจะลดได้ไม่เกินราคาตัวเลือก ควรปรับส่วนลดในหน้าแก้ไข</p>
         </RouterLink>
-        <div v-if="r.drift.length" class="mx-3 mb-3 rounded-xl border border-warning-200 bg-warning-50 p-3" :data-drift="r.b.id">
-          <p class="text-xs font-semibold text-warning-800">ราคาปกติเปลี่ยนแล้ว · ส่วนลดไม่ตรงกับเปอร์เซ็นต์ที่ตั้งไว้</p>
-          <ul class="mt-1 space-y-0.5 text-xs text-warning-800">
-            <li v-for="d in r.drift.slice(0, 4)" :key="d.key">{{ d.label }} ({{ d.pct }}%): {{ bahtText(d.current) }} → {{ bahtText(d.target) }}</li>
-          </ul>
-          <p v-if="r.drift.length > 4" class="mt-0.5 text-xs text-warning-800">และอีก {{ r.drift.length - 4 }} ช่อง</p>
-          <button type="button" class="btn-primary mt-2 h-9 px-3 text-sm" :data-adjust="r.b.id" @click="adjust(r.b)">ปรับตามราคาใหม่</button>
+
+        <div
+          v-for="z in r.s.sizes"
+          :key="z.id"
+          class="flex flex-col justify-center rounded-lg bg-stone-50 px-2.5 py-1.5"
+        >
+          <span class="text-xs text-stone-500">{{ z.name }}</span>
+          <span class="text-sm font-semibold tabular-nums" :class="z.amount > 0 ? 'text-success-700' : 'text-stone-400'">
+            {{ z.amount > 0 ? `ลด ${bahtText(z.amount)}` : 'ยังไม่ตั้ง' }}
+          </span>
+          <span v-if="z.hasOverride" class="text-xs text-warning-800">มีราคาแยกประเภท</span>
         </div>
-        <div v-if="r.links.length" class="mx-3 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-info-50 p-3" :data-link="r.b.id">
-          <p class="min-w-0 flex-1 text-xs text-info-800">ยังไม่ได้ตั้งตามเปอร์เซ็นต์ · ตอนนี้ตรงกับ {{ linkText(r.links) }}</p>
-          <button type="button" class="btn-soft h-9 px-3 text-sm" :data-link-btn="r.b.id" @click="link(r.b)">ตั้งตามเปอร์เซ็นต์นี้</button>
+
+        <div class="col-span-full mt-2 space-y-1.5">
+          <p v-if="!r.s.hasDiscount" class="text-xs font-medium text-warning-800">ยังไม่มีส่วนลด · ชุดนี้จะยังไม่ทำงาน</p>
+          <p v-if="r.s.hasOff" class="text-xs font-medium text-danger-700">มีตัวเลือกในชุดที่ปิดอยู่ · ลูกค้าเลือกไม่ได้</p>
+          <p v-if="r.dup" class="text-xs font-medium text-danger-700" data-dup-warning>ตัวเลือกซ้ำกับ "{{ r.dup.name }}"{{ r.dup.active === false ? ' (ปิดอยู่)' : '' }} · ควรแก้หรือลบชุดใดชุดหนึ่ง</p>
+          <p v-if="r.over.length" class="text-xs font-medium text-danger-700" data-over-warning>ลดเกินราคาปกติ: {{ r.over[0] }}{{ r.over.length > 1 ? ' (และอีก ' + (r.over.length - 1) + ' รายการ)' : '' }} · หน้าร้านจะลดได้ไม่เกินราคาตัวเลือก ควรปรับส่วนลดในหน้าแก้ไข</p>
+
+          <div v-if="r.drift.length" class="rounded-xl border border-warning-200 bg-warning-50 p-3" :data-drift="r.b.id">
+            <p class="text-xs font-semibold text-warning-800">ราคาปกติเปลี่ยนแล้ว · ส่วนลดไม่ตรงกับเปอร์เซ็นต์ที่ตั้งไว้</p>
+            <ul class="mt-1 space-y-0.5 text-xs text-warning-800">
+              <li v-for="d in r.drift.slice(0, 4)" :key="d.key">{{ d.label }} ({{ d.pct }}%): {{ bahtText(d.current) }} → {{ bahtText(d.target) }}</li>
+            </ul>
+            <p v-if="r.drift.length > 4" class="mt-0.5 text-xs text-warning-800">และอีก {{ r.drift.length - 4 }} ช่อง</p>
+            <button type="button" class="btn-primary mt-2 h-9 px-3 text-sm" :data-adjust="r.b.id" @click="adjust(r.b)">ปรับตามราคาใหม่</button>
+          </div>
+          <div v-if="r.links.length" class="flex flex-wrap items-center gap-2 rounded-xl bg-info-50 p-3" :data-link="r.b.id">
+            <p class="min-w-0 flex-1 text-xs text-info-800">ยังไม่ได้ตั้งตามเปอร์เซ็นต์ · ตอนนี้ตรงกับ {{ linkText(r.links) }}</p>
+            <button type="button" class="btn-soft h-9 px-3 text-sm" :data-link-btn="r.b.id" @click="link(r.b)">ตั้งตามเปอร์เซ็นต์นี้</button>
+          </div>
         </div>
-        <div class="flex items-center gap-1 border-t border-stone-100 px-2 py-1.5">
+
+        <div class="col-span-full mt-2 flex flex-wrap items-center gap-1 border-t border-stone-100 pt-2">
           <AppSwitch :model-value="r.b.active !== false" :aria-label="`เปิดใช้งาน ${r.b.name}`" :data-toggle-active="r.b.id" class="px-2" @update:model-value="setActive(r.b, $event)" />
-          <button type="button" class="btn-soft h-9 px-3 text-sm" :data-copy="r.b.id" @click="copy(r.b)">ทำสำเนา</button>
+          <button type="button" class="btn-soft h-10 px-3 text-sm" :data-copy="r.b.id" @click="copy(r.b)">ทำสำเนา</button>
           <span class="flex-1" />
           <button
             type="button"
-            class="flex h-9 w-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30"
+            class="flex h-11 w-11 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30"
             :disabled="db.bundles.indexOf(r.b) === 0"
             aria-label="เลื่อนขึ้น"
             @click="move(r.b, -1)"
           >▲</button>
           <button
             type="button"
-            class="flex h-9 w-9 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30"
+            class="flex h-11 w-11 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30"
             :disabled="db.bundles.indexOf(r.b) === db.bundles.length - 1"
             aria-label="เลื่อนลง"
             @click="move(r.b, 1)"
@@ -203,3 +207,4 @@ async function link(b) {
     </div>
   </ManageShell>
 </template>
+
