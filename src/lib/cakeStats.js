@@ -29,7 +29,8 @@ export function computeCakeStats(orders, { now = new Date(), days = CAKE_STATS.d
   const co = new Map() // key -> Map(key -> จำนวนเค้กที่มีทั้งคู่)
   for (const o of orders || []) {
     if (!o || SKIP.includes(o.status)) continue
-    if (new Date(o.createdAt).getTime() < since) continue
+    const t = new Date(o.createdAt).getTime()
+    if (!(t >= since)) continue // วันที่ผิดรูปแบบ (NaN) หรือเก่ากว่าช่วงจะไม่นับ
     const seenOpt = new Map() // ใช้นับต่อออร์เดอร์ (ซ้ำหลายเค้กในออร์เดอร์เดียวนับครั้งเดียว)
     for (const it of o.items || []) {
       if (it?.kind !== 'custom') continue

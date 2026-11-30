@@ -139,7 +139,7 @@ watch(() => [props.kind, props.id], () => (cur.value = 0))
         </div>
       </div>
 
-      <div class="md:col-start-2 md:row-span-2 md:row-start-1">
+      <div :class="item.custom ? 'md:col-start-2 md:row-span-2 md:row-start-1' : ''">
         <h1 class="text-[28px] leading-tight text-stone-900">{{ item.title }}</h1>
         <p class="text-sm text-stone-600">{{ item.sub }}</p>
         <div class="mt-3"><StorePrice :price="item.price" :regular="item.regular" :from="item.from" /></div>

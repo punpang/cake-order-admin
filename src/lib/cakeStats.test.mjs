@@ -90,6 +90,13 @@ t('คู่ที่ร่วมกันมากที่สุดคือ�
   assert.equal(pairs['g1:a'].n, 5)
 })
 
+t('วันที่ผิดรูปแบบไม่ถูกนับเข้าสถิติ', () => {
+  const orders = []
+  for (let i = 0; i < 6; i++) orders.push({ status: 'paid', createdAt: 'not-a-date', items: [cake({ g1: 'a' })] })
+  orders.push({ status: 'paid', createdAt: undefined, items: [cake({ g1: 'a' })] })
+  assert.deepEqual(computeCakeStats(orders, { now: NOW }), { ranks: {}, pairs: {} })
+})
+
 t('ข้อมูลว่างหรือไม่มีออร์เดอร์ ได้ผลว่าง', () => {
   assert.deepEqual(computeCakeStats(null, { now: NOW }), { ranks: {}, pairs: {} })
   assert.deepEqual(computeCakeStats([], { now: NOW }), { ranks: {}, pairs: {} })

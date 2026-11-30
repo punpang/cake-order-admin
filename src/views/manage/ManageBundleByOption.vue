@@ -18,13 +18,13 @@ const groupId = ref(null)
 const optionId = ref(null)
 const curGroup = computed(() => itemGroups.value.find((g) => g.id === groupId.value) || itemGroups.value[0] || null)
 const groupOptions = computed(() => (curGroup.value?.options || []).filter((o) => o.active !== false))
-const curOption = computed(() => groupOptions.value.find((o) => o.id === optionId.value) || groupOptions.value[0] || null)
 const q = ref('')
 const visibleOptions = computed(() => {
   const s = q.value.trim()
   return s ? groupOptions.value.filter((o) => o.name.includes(s)) : groupOptions.value
 })
-watch(curGroup, () => { optionId.value = null })
+const curOption = computed(() => visibleOptions.value.find((o) => o.id === optionId.value) || visibleOptions.value[0] || null)
+watch(curGroup, () => { optionId.value = null; q.value = '' })
 
 // ตัวเลือกเค้กที่ใช้คำนวณราคาเต็ม (ประเภท + เนื้อ + ขนาด) ต่อชุด · ค่าเริ่มต้นคือตัวแรกที่ใช้ได้
 const flavors = computed(() => (db.optionGroups.find((x) => x.key === 'flavor')?.options || []).filter((x) => x.active !== false))
