@@ -66,6 +66,11 @@ t('ค้นหาตัวเลือกแล้วเหลือเฉพ�
   await page.getByPlaceholder('ค้นหาตัวเลือก').fill('ไม่มีคำนี้แน่นอน xyz')
   assert.equal(await page.locator('[data-option-picker] button').count(), 0)
   assert.equal(await page.getByText('ไม่พบตัวเลือกที่ค้นหา').count(), 1)
+  // สลับกลุ่มแล้วคำค้นต้องถูกล้าง และรายการต้องกลับมาครบ
+  const other = await page.evaluate(() => window.__store.db.optionGroups.find((g) => g.id === 'g_filling')?.name)
+  await page.getByRole('button', { name: other, exact: true }).click()
+  assert.equal(await page.getByPlaceholder('ค้นหาตัวเลือก').inputValue(), '')
+  assert.ok(await page.locator('[data-option-picker] button').count() > 0)
   assert.deepEqual(errors, [])
   await page.close()
 })
