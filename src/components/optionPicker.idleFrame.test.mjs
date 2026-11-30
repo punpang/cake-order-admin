@@ -13,8 +13,8 @@ const normalBranch = "'border-stone-200 bg-white text-stone-700 hover:border-bra
 const doneBranch = "'border-dashed border-warning-700 bg-warning-50/40 text-stone-800'"
 const partnerBranch = "'border-warning-700 bg-warning-50 text-stone-800 ring-2 ring-warning-200 motion-safe:animate-pulse'"
 
-// ยอด 0฿ (ไม่มีป้าย) และสถานะ idle ต้องใช้คลาสปกติ ไม่มีกรอบ
-assert.ok(line.includes(`: (badgeOf(g, o)?.state === 'done' ? ${doneBranch} : ${normalBranch}))`), 'ยอด 0฿/idle ต้องใช้คลาสปกติ ไม่มีกรอบ')
+// ป้ายยอดที่แสดงจริง (done/idle) ใช้กรอบประ · ยอด 0฿ (ไม่มีป้าย) ใช้กรอบปกติ · partner ใช้กรอบเด่น
+assert.ok(line.includes(`: (badgeOf(g, o) ? ${doneBranch} : ${normalBranch}))`), 'ยอด 0฿ ต้องใช้คลาสปกติ และป้ายที่แสดงต้องมีกรอบประ')
 assert.ok(line.includes(`badgeOf(g, o)?.state === 'partner' ? ${partnerBranch}`), 'partner ต้องคงกรอบเด่นและป้าย')
 
-console.log('✓ ตัวเลือก idle ใช้กรอบปกติ · partner และ done คงสไตล์เดิม')
+console.log('✓ กรอบตามป้ายที่แสดงจริง · ยอด 0฿ ไม่มีกรอบ')
