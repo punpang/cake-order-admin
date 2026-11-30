@@ -39,7 +39,7 @@ function flip() {
           <div>
             <div class="text-xs opacity-80">คะแนนคงเหลือ</div>
             <div class="flex items-baseline gap-2">
-              <span class="text-4xl font-semibold tracking-tight" aria-label="คะแนนคงเหลือ">{{ num(view.points) }}</span>
+              <span class="text-3xl font-semibold tracking-tight" aria-label="คะแนนคงเหลือ">{{ num(view.points) }}</span>
               <span class="text-sm opacity-90">คะแนน</span>
             </div>
           </div>
@@ -85,7 +85,7 @@ function flip() {
 .member-card-wrap { width: 100%; perspective: 1200px; }
 .member-card {
   display: block; width: 100%; border: 0; padding: 0; background: transparent; cursor: pointer;
-  border-radius: 20px; min-height: 13.5rem;
+  border-radius: 20px; min-height: 10.5rem;
 }
 .member-card:focus-visible { outline: 3px solid #c2413f; outline-offset: 3px; }
 .member-card-inner {
@@ -94,8 +94,8 @@ function flip() {
 }
 .member-card-inner.is-flipped { transform: rotateY(180deg); }
 .member-face {
-  grid-area: 1 / 1; border-radius: 20px; padding: 18px 20px;
-  display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+  grid-area: 1 / 1; border-radius: 20px; padding: 14px 16px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
   backface-visibility: hidden; -webkit-backface-visibility: hidden; text-align: left;
   box-shadow: 0 10px 30px rgba(120, 30, 30, 0.25);
 }
