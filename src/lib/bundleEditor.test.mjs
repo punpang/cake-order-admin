@@ -1,6 +1,6 @@
 // ทดสอบตัวช่วยหน้าบันเดิ้ล · รัน: node src/lib/bundleEditor.test.mjs
 import assert from 'node:assert/strict'
-import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal } from './bundleEditor.js'
+import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal, stylePricingFrom } from './bundleEditor.js'
 
 let fail = 0
 const t = (name, fn) => {
@@ -139,6 +139,25 @@ t('ชื่ออัตโนมัติและข้อความเง�
   assert.equal(autoBundleName(ITEMS, groups), 'ครีมชีส + บลูเบอร์รี')
   assert.equal(bahtText(50), '50 ฿')
   assert.equal(bahtText(1234.5), '1,234.5 ฿')
+})
+
+t('คัดลอกราคารูปแบบตกแต่งจากชุดอื่น', () => {
+  const styles = [{ id: 'st1' }, { id: 'st2' }, { id: 'st3' }]
+  const src = {
+    styleMode: { st1: 'own', st2: 'central' },
+    styleDiscount: { st1: { s1: 20, s2: 50 }, st2: { s1: 5 } },
+  }
+  const r = stylePricingFrom(src, styles)
+  assert.deepEqual(r.styleMode, { st1: 'own', st2: 'central', st3: 'central' })
+  assert.deepEqual(r.styleDiscount, { st1: { s1: 20, s2: 50 }, st2: { s1: 5 }, st3: {} })
+  // คัดลอกแบบลึก: แก้ผลลัพธ์แล้วชุดต้นทางต้องไม่เปลี่ยน
+  r.styleDiscount.st1.s1 = 999
+  assert.equal(src.styleDiscount.st1.s1, 20)
+  // ชุดเก่าที่มีส่วนลดรูปแบบโดยไม่มี styleMode ถือเป็น own (เหมือน isOwnStyle)
+  const legacy = stylePricingFrom({ styleDiscount: { st1: { s1: 10 } } }, [{ id: 'st1' }])
+  assert.deepEqual(legacy.styleMode, { st1: 'own' })
+  // ไม่มีชุดต้นทาง = ทุกรูปแบบเป็นส่วนลดด้านบนและว่าง
+  assert.deepEqual(stylePricingFrom(null, [{ id: 'st1' }]), { styleMode: { st1: 'central' }, styleDiscount: { st1: {} } })
 })
 
 console.log(fail ? `${fail} FAILED` : 'ALL PASS')
