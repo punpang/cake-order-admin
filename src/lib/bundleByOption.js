@@ -2,7 +2,8 @@
 // ลำดับการใช้ชุดตามโค้ดจริงใน pricing.js (bundleWinners): จำนวนตัวเลือกมากก่อน แล้วส่วนลดรวมมากก่อน และชุดที่ใช้ตัวเลือกซ้ำจะถูกข้าม
 // ใช้ bundleAmount / regularTotal เดิม เพื่อให้ตัวเลขตรงกับที่ลูกค้าจ่าย · ไม่เปลี่ยนสูตรราคาและรูปแบบข้อมูล
 import { bundleAmount, forType, calcUnitPrice, isOwnStyle } from './pricing.js'
-import { regularTotal, makeDraft, autoBundleName, findItemOption } from './bundleEditor.js'
+import { regularTotal, makeDraft, autoBundleName, findItemOption, percentOf } from './bundleEditor.js'
+import { recommendPrice, maxPct } from './bundleAdvice.js'
 
 const keyOf = (x) => `${x.groupId}:${x.optionId}`
 const sizeIdsOf = (sizes) => (sizes || []).map((s) => s.id)
@@ -200,4 +201,40 @@ export function createBundleDraft(items, groups) {
   d.items = items.map((x) => ({ groupId: x.groupId, optionId: x.optionId }))
   d.name = autoBundleName(d.items, groups)
   return d
+}
+
+// ---------- ราคาแนะนำจากชุดที่ใกล้เคียง (หน้าบันเดิ้ลตามตัวเลือก) ----------
+// ชุดใกล้เคียง = มีตัวเลือกร่วมอย่างน้อยหนึ่งตัว และจำนวนตัวเลือกต่างไม่เกิน 1 · ไม่นับชุดตัวเอง ชุดปิดใช้งาน และชุดที่ไม่ได้ลด
+// ใช้ค่ากลางของเปอร์เซ็นต์ลดสูงสุดของชุดใกล้เคียง (เลือกกลุ่มจำนวนเท่ากันก่อน) แล้วบังคับให้อยู่ในช่วงที่ recommendPrice คำนวณไว้
+// ไม่มีชุดใกล้เคียง = ใช้เกณฑ์พื้นฐานของ recommendPrice · ขัดกันหรือยังไม่มีราคา = status ตามนั้นและไม่แนะนำ
+const keyOfItem = (x) => `${x.groupId}:${x.optionId}`
+export function similarSuggest(b, { groups = [], sizes = [], bundles = [], types = [], allTypeIds = [] } = {}) {
+  const keys = new Set((b.items || []).map(keyOfItem))
+  const n = keys.size
+  const rec = recommendPrice(b.items || [], { groups, sizes, bundles, types, allTypeIds, selfId: b.id })
+  if (rec.status === 'conflict' || rec.status === 'noprice') return { status: rec.status, pct: 0, count: 0, same: false, floor: rec.floor, ceiling: rec.ceiling }
+  // ขอบเขตที่ต้องอยู่ในนั้น: กันชนจริง (floor/ceiling) และลำดับขั้นบันไดกับชุดย่อย/ชุดใหญ่ (orderFloor/orderCeiling)
+  const lo = Math.max(rec.floor, rec.orderFloor)
+  const hi = Math.min(rec.ceiling, rec.orderCeiling)
+  const near = (bundles || []).filter((o) => {
+    if (o.id === b.id || o.active === false) return false
+    const ok = (o.items || [])
+    if (!ok.some((i) => keys.has(keyOfItem(i)))) return false
+    return Math.abs(new Set(ok.map(keyOfItem)).size - n) <= 1
+  })
+  const pctsOf = (list) => list.map((o) => maxPct(o, groups, sizes, o.types || [], allTypeIds)).filter((p) => p > 0)
+  const sameCount = near.filter((o) => new Set((o.items || []).map(keyOfItem)).size === n)
+  const samePcts = pctsOf(sameCount)
+  const usePcts = samePcts.length ? samePcts : pctsOf(near)
+  if (!usePcts.length) return { status: 'fallback', pct: rec.pct, count: 0, same: false, floor: rec.floor, ceiling: rec.ceiling }
+  const raw = Math.round(medianOf(usePcts))
+  if (lo > hi) return { status: 'fallback', pct: rec.pct, count: usePcts.length, same: samePcts.length > 0, floor: rec.floor, ceiling: rec.ceiling }
+  const pct = Math.min(Math.max(raw, lo), hi)
+  return { status: pct === raw ? 'ok' : 'adjusted', pct, count: usePcts.length, same: samePcts.length > 0, floor: lo, ceiling: hi }
+}
+
+// ราคาขายที่แนะนำของหนึ่งช่อง (row จาก discountRows) ตามเปอร์เซ็นต์ที่แนะนำ · ช่องที่ไม่มีราคาปกติคืน null
+export function suggestedSales(row, pct) {
+  if (!(row?.regular > 0)) return null
+  return row.regular - percentOf(row.regular, pct)
 }

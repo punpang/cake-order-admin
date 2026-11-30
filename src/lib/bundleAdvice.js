@@ -246,7 +246,7 @@ export function recommendPrice(items, { groups = [], sizes = [], bundles = [], t
 
   const first = offered[0]
   const sample = first ? { size: sizeName[first], regular: regular[first], net: regular[first] - amounts[first] } : null
-  return { n, base, pct, status, amounts, regular, sample, reasons, conflicts, warnings, peerCount: peers.length, balanced, ceiling: hardHi }
+  return { n, base, pct, status, amounts, regular, sample, reasons, conflicts, warnings, peerCount: peers.length, balanced, floor: hardLo, ceiling: hardHi, orderFloor: softLo, orderCeiling: softHi }
 }
 
 // ข้อเสนอบันเดิ้ลทางเลือก: แต่ละชุดบอกว่ามีอยู่แล้วหรือยัง ลดสูงสุดตอนนี้เท่าไร และราคาที่แนะนำ

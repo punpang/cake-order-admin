@@ -178,6 +178,29 @@ t('ราคาปกติของการ์ดคิดตามประ�
   await page.close()
 })
 
+t('ราคาแนะนำขึ้นทุกชุด และกดใช้แล้วเติมช่องโดยไม่บันทึกลงข้อมูล', async () => {
+  const { page, errors } = await open({ width: 1280, height: 800 })
+  await page.getByRole('button', { name: 'On top / ท็อปปิ้ง' }).click()
+  const name = await page.evaluate(() => {
+    const S = window.__store
+    const g = S.db.optionGroups.find((x) => x.id === 'g_topping')
+    return g.options.find((o) => o.active !== false && S.db.bundles.some((b) => (b.items || []).some((i) => i.optionId === o.id)))?.name || null
+  })
+  if (!name) { await page.close(); return }
+  await page.getByRole('button', { name, exact: true }).click()
+  assert.equal(await page.locator('[data-suggest]').count(), await page.locator('[data-bundle]').count(), 'ทุกชุดต้องมีบรรทัดราคาแนะนำ')
+  const id = await page.locator('[data-suggest]:has([data-use-suggest]:not([disabled]))').first().getAttribute('data-suggest').catch(() => null)
+  if (!id) { console.log("  (ไม่มีชุดที่กดใช้ได้ในข้อมูลทดสอบ จึงข้ามการกด)"); await page.close(); assert.deepEqual(errors, []); return }
+  const before = await page.evaluate(() => JSON.stringify(window.__store.db.bundles))
+  await page.locator(`[data-suggest="${id}"] [data-use-suggest]`).click()
+  const value = await page.locator(`[data-row^="${id}|"]`).first().inputValue()
+  assert.ok(/^\d+$/.test(value), 'ช่องราคาขายต้องถูกเติมเป็นตัวเลข')
+  const after = await page.evaluate(() => JSON.stringify(window.__store.db.bundles))
+  assert.equal(after, before, 'ต้องยังไม่บันทึกลงข้อมูลจนกว่าจะกดบันทึก')
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
 let ok = 0
 for (const [name, fn] of cases) {
   try {
