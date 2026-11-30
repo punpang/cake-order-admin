@@ -490,7 +490,10 @@ async function save() {
           </div>
           <ul v-if="copyMatches.length" class="mt-2 flex flex-wrap gap-2" data-copy-picks>
             <li v-for="b in copyMatches" :key="b.id">
-              <button type="button" class="chip text-sm" :class="discountCopyFrom === b.id ? 'chip-on' : 'chip-off'" :aria-pressed="discountCopyFrom === b.id" :data-copy-pick="b.id" @click="discountCopyFrom = b.id">{{ b.name }}</button>
+              <button type="button" class="chip flex-col items-start py-1.5 text-left text-sm leading-snug" :class="discountCopyFrom === b.id ? 'chip-on' : 'chip-off'" :aria-pressed="discountCopyFrom === b.id" :data-copy-pick="b.id" @click="discountCopyFrom = b.id">
+                <span>{{ b.name }}</span>
+                <span class="text-[11px] opacity-75" data-copy-pick-groups>{{ (b.items || []).map(itemLabel).join(' · ') }}</span>
+              </button>
             </li>
           </ul>
           <p v-else-if="discountCopyQuery.trim()" class="mt-2 text-xs text-stone-500" data-copy-empty>ไม่พบชุดที่ตรงกับ "{{ discountCopyQuery.trim() }}"</p>
@@ -499,7 +502,10 @@ async function save() {
           <p class="text-xs font-medium text-stone-600">ชุดที่ตัวเลือกใกล้เคียง · ใช้ส่วนลดของแท็บนี้จากชุดนั้น</p>
           <ul class="mt-2 space-y-2">
             <li v-for="s in similar" :key="s.bundle.id" class="flex items-center gap-2" :data-similar="s.bundle.id">
-              <span class="min-w-0 flex-1 truncate text-sm text-stone-800">{{ s.bundle.name }} <span class="text-xs text-stone-500">· ตรง {{ s.shared }} ตัวเลือก</span></span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm text-stone-800">{{ s.bundle.name }} <span class="text-xs text-stone-500">· ตรง {{ s.shared }} ตัวเลือก</span></span>
+                <span class="block break-words text-xs text-stone-500" data-similar-groups>{{ (s.bundle.items || []).map(itemLabel).join(' · ') }}</span>
+              </span>
               <button type="button" class="btn-soft h-9 shrink-0 px-3 text-sm disabled:opacity-40" :disabled="!hasScopeDiscount(s.bundle, scope)" :data-similar-btn="s.bundle.id" @click="copyScopeDiscount(s.bundle.id)">ใช้ส่วนลดนี้</button>
             </li>
           </ul>
