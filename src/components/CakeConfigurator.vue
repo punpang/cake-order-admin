@@ -157,6 +157,17 @@ async function copy() {
     copied.value = false
   }
 }
+// ใบสั่งทำสด: หัวข้อบังคับทุกข้อ + ตัวเลือกที่เลือกไว้ (แสดงทันทีเมื่อเลือก)
+const pickNames = (g) => {
+  const sels = g.perTier ? (form.tiers[0]?.selections || {}) : form.selections
+  const v = sels[g.id]
+  const ids = Array.isArray(v) ? v : empty(v) ? [] : [v]
+  return ids.map((id) => g.options.find((o) => o.id === id)?.name).filter(Boolean)
+}
+const reqRows = computed(() => groups.value.filter((g) => g.required && g.type !== 'text').map((g) => ({ id: g.id, name: g.name, values: pickNames(g) })))
+const reqDone = computed(() => reqRows.value.filter((r) => r.values.length).length)
+// หัวข้อเสริมที่ยังขาดข้อบังคับ → เปิดส่วนเสริมไว้ให้เห็น
+const extrasNeedOpen = computed(() => showWhole.value.some((g) => g.required && g.key !== 'type' && empty(form.selections[g.id])))
 const styleIdOf = (t) => {
   const sg = groups.value.find((g) => g.key === 'style')
   return sg ? ([].concat((sg.perTier && t ? t.selections : form.selections)?.[sg.id] ?? [])[0] || null) : null
@@ -177,6 +188,20 @@ const scopesFor = (t) => ({ tier: { typeId: typeOptOf(t)?.id || null, styleId: s
       </button>
     </div>
     <div v-show="open" id="cfg-body" class="space-y-3">
+      <div class="rounded-3xl border border-stone-200/70 bg-white p-3.5" aria-label="ใบสั่งทำ" data-order-sheet>
+        <div class="mb-2 flex items-baseline justify-between gap-2">
+          <span class="text-sm font-semibold text-stone-800">ใบสั่งทำ</span>
+          <span class="text-xs text-stone-500" aria-live="polite">เลือกแล้ว {{ reqDone }}/{{ reqRows.length }} หัวข้อจำเป็น</span>
+        </div>
+        <ul class="divide-y divide-stone-100">
+          <li v-for="r in reqRows" :key="r.id" class="flex items-center gap-2.5 py-2 text-sm" :data-sheet-row="r.id">
+            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full" :class="r.values.length ? 'bg-success-700 text-white' : 'border border-stone-300'" aria-hidden="true"><AppIcon v-if="r.values.length" name="check" :size="12" /></span>
+            <span class="shrink-0 text-stone-600">{{ r.name }}</span>
+            <span class="min-w-0 flex-1 truncate text-right font-medium" :class="r.values.length ? 'text-stone-900' : 'text-stone-400'">{{ r.values.join(' + ') || 'ยังไม่เลือก' }}</span>
+          </li>
+        </ul>
+      </div>
+
       <slot name="types" />
 
     <template v-if="hasTiers">
@@ -186,11 +211,16 @@ const scopesFor = (t) => ({ tier: { typeId: typeOptOf(t)?.id || null, styleId: s
       </div>
     </template>
 
-    <template v-if="showWhole.length">
-      <div class="text-sm font-semibold text-stone-500">ตัวเลือกเพิ่มเติม</div>
-      <OptionPicker v-model="form.selections" :scopes="scopesFor(form.tiers[0])" :bundles="db.bundles" :context="form.tiers[0]?.selections || {}" :groups="showWhole" :all-groups="groups" :active="active" :allow="allowFor(form.tiers[0])" :size-ids="allSizeIds" :type-opt="typeOptOf(form.tiers[0])" :invalid="invalidWhole" />
-      <BundleHint scope="whole" :bundles="db.bundles" :groups="groups" :tier-sels="form.tiers[0]?.selections || null" :whole-sels="form.selections" :size-ids="allSizeIds" :type-id="typeOptOf(form.tiers[0])?.id || null" :style-id="styleIdOf(form.tiers[0])" :allow="allowFor(form.tiers[0])" />
-    </template>
+    <details v-if="showWhole.length" class="group rounded-3xl bg-white p-3.5 shadow-sm" :open="extrasNeedOpen" data-extras>
+      <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-800">
+        <span>เพิ่มความพิเศษ <span class="font-normal text-stone-500">ไม่บังคับ</span></span>
+        <AppIcon name="next" :size="14" class="shrink-0 text-stone-500 transition group-open:rotate-90" />
+      </summary>
+      <div class="mt-3 space-y-3">
+        <OptionPicker v-model="form.selections" :scopes="scopesFor(form.tiers[0])" :bundles="db.bundles" :context="form.tiers[0]?.selections || {}" :groups="showWhole" :all-groups="groups" :active="active" :allow="allowFor(form.tiers[0])" :size-ids="allSizeIds" :type-opt="typeOptOf(form.tiers[0])" :invalid="invalidWhole" />
+        <BundleHint scope="whole" :bundles="db.bundles" :groups="groups" :tier-sels="form.tiers[0]?.selections || null" :whole-sels="form.selections" :size-ids="allSizeIds" :type-id="typeOptOf(form.tiers[0])?.id || null" :style-id="styleIdOf(form.tiers[0])" :allow="allowFor(form.tiers[0])" />
+      </div>
+    </details>
 
     <div class="rounded-3xl bg-white p-3.5 shadow-md">
       <label class="label" for="cfg-note">หมายเหตุถึงร้าน <span class="font-normal text-stone-500">(ไม่บังคับ)</span></label>

@@ -93,6 +93,26 @@ watch(() => [props.kind, props.id], () => (cur.value = 0))
   <div class="mx-auto max-w-6xl px-4 pt-6 lg:px-8" :class="barOn ? 'pb-40 md:pb-0' : ''">
     <RouterLink to="/menu" class="tap mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-stone-600 hover:text-brand-700"><AppIcon name="back" :size="16" /> กลับเมนู</RouterLink>
 
+    <section v-if="item && item.custom && recAll.length" class="mb-6" aria-label="แบบที่แนะนำ">
+      <h2 class="mb-1 text-xl text-stone-900">เริ่มจากแบบที่มี</h2>
+      <p class="mb-3 text-sm text-stone-600">แตะแบบที่ชอบ แล้วปรับตัวเลือกต่อได้เลย</p>
+      <ul class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:-mx-8 lg:px-8">
+        <li v-for="r in recShown" :key="r.id" class="w-36 shrink-0 snap-start sm:w-44">
+          <RouterLink :to="`/menu/design/${r.id}`" class="group block overflow-hidden rounded-3xl bg-white shadow-md transition hover:shadow-lg" :aria-label="`ดูแบบ ${r.typeName || 'เค้กสั่งทำ'}`">
+            <div class="aspect-square overflow-hidden"><img :src="r.image" :alt="r.caption || r.typeName || 'เค้กสั่งทำ'" loading="lazy" class="h-full w-full object-cover transition group-hover:scale-105" /></div>
+            <div class="p-2.5">
+              <div class="line-clamp-1 text-sm font-semibold text-stone-900">{{ r.typeName || 'เค้กสั่งทำ' }}</div>
+              <div class="line-clamp-1 text-xs text-stone-600">{{ r.tagNames.filter((t) => t.groupKey !== 'type').map((t) => t.name).join(' · ') || '—' }}</div>
+            </div>
+          </RouterLink>
+        </li>
+      </ul>
+      <div class="mt-2 text-center" aria-live="polite">
+        <button v-if="recMore" type="button" class="btn-peach px-6" @click="recLoad">ดูเพิ่ม</button>
+        <div ref="recEnd" class="h-1" aria-hidden="true"></div>
+      </div>
+    </section>
+
     <div v-if="!item" class="empty">ไม่พบเมนูนี้ (อาจปิดการขายแล้ว) <RouterLink to="/menu" class="text-brand-700 underline">กลับไปเมนู</RouterLink></div>
 
     <div v-else class="grid gap-6 md:grid-cols-2">
@@ -160,26 +180,6 @@ watch(() => [props.kind, props.id], () => (cur.value = 0))
         </div>
       </div>
     </div>
-
-    <section v-if="item && item.custom && recAll.length" class="mt-10 pb-2" aria-label="แบบที่แนะนำ">
-      <h2 class="mb-1 text-2xl text-stone-900">แบบที่แนะนำ</h2>
-      <p class="mb-3 text-sm text-stone-600">เรียงจากแบบที่ลูกค้าคนอื่นสนใจร่วมกัน และใกล้เคียงกับที่คุณเลือก</p>
-      <ul class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-        <li v-for="r in recShown" :key="r.id">
-          <RouterLink :to="`/menu/design/${r.id}`" class="group block overflow-hidden rounded-3xl bg-white shadow-md transition hover:shadow-lg" :aria-label="`ดูแบบ ${r.typeName || 'เค้กสั่งทำ'}`">
-            <div class="aspect-square overflow-hidden"><img :src="r.image" :alt="r.caption || r.typeName || 'เค้กสั่งทำ'" loading="lazy" class="h-full w-full object-cover transition group-hover:scale-105" /></div>
-            <div class="p-2.5">
-              <div class="line-clamp-1 text-sm font-semibold text-stone-900">{{ r.typeName || 'เค้กสั่งทำ' }}</div>
-              <div class="line-clamp-1 text-xs text-stone-600">{{ r.tagNames.filter((t) => t.groupKey !== 'type').map((t) => t.name).join(' · ') || '—' }}</div>
-            </div>
-          </RouterLink>
-        </li>
-      </ul>
-      <div class="mt-4 text-center" aria-live="polite">
-        <button v-if="recMore" type="button" class="btn-peach px-6" @click="recLoad">ดูเพิ่ม</button>
-        <div ref="recEnd" class="h-1" aria-hidden="true"></div>
-      </div>
-    </section>
 
     <section v-if="also.length" class="mt-10 pb-2" aria-label="ลูกค้าก็สนใจ">
       <h2 class="mb-1 text-2xl text-stone-900">ลูกค้าก็สนใจ</h2>
