@@ -1,6 +1,6 @@
 // ทดสอบตัวช่วยหน้าบันเดิ้ล · รัน: node src/lib/bundleEditor.test.mjs
 import assert from 'node:assert/strict'
-import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal, copyStyleTo, discountFrom, styleUsableFor, styleMissingGroups } from './bundleEditor.js'
+import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal, copyStyleTo, discountFrom, styleUsableFor, styleMissingGroups, filterBundles, similarBundles } from './bundleEditor.js'
 
 let fail = 0
 const t = (name, fn) => {
@@ -182,6 +182,36 @@ t('รูปแบบตกแต่งใช้กับชุดตามห�
   assert.deepEqual(styleMissingGroups({ groups: [] }, b), [])
   // ชุดที่ยังไม่มีตัวเลือก = ใช้ได้
   assert.equal(styleUsableFor({ groups: ['gA'] }, { items: [] }), true)
+})
+
+t('ค้นหาชุดต้นทาง: ตรงกับชื่อชุดหรือชื่อตัวเลือก ไม่สนตัวพิมพ์ · คำค้นว่างคืนทุกชุด', () => {
+  const groups = [
+    { id: 'g1', options: [{ id: 'o1', name: 'แยม' }] },
+    { id: 'g2', options: [{ id: 'o2', name: 'Chocolate' }] },
+  ]
+  const bs = [
+    { id: 'a', name: 'ชุดหนึ่ง', items: [{ groupId: 'g1', optionId: 'o1' }] },
+    { id: 'b', name: 'ชุดสอง', items: [{ groupId: 'g2', optionId: 'o2' }] },
+  ]
+  assert.deepEqual(filterBundles(bs, '  ').map((b) => b.id), ['a', 'b'])
+  assert.deepEqual(filterBundles(bs, 'ชุดหนึ่ง', groups).map((b) => b.id), ['a'])
+  assert.deepEqual(filterBundles(bs, 'CHOCO', groups).map((b) => b.id), ['b'])
+  assert.deepEqual(filterBundles(bs, 'ไม่มี', groups), [])
+})
+
+t('ชุดคล้ายกัน: เรียงตามความคล้าย ไม่รวมชุดตัวเอง และตัดชุดที่ไม่มีตัวเลือกตรงกัน', () => {
+  const it = (...ids) => ids.map((o) => ({ groupId: 'g', optionId: o }))
+  const bs = [
+    { id: 'self', name: 'เรา', items: it('x', 'y') },
+    { id: 'half', name: 'ครึ่ง', items: it('x', 'z') },
+    { id: 'same', name: 'เหมือน', items: it('y', 'x') },
+    { id: 'none', name: 'ไม่เกี่ยว', items: it('q') },
+  ]
+  const out = similarBundles(it('x', 'y'), bs, 'self')
+  assert.deepEqual(out.map((s) => s.bundle.id), ['same', 'half'])
+  assert.equal(out[0].shared, 2)
+  assert.equal(similarBundles([], bs).length, 0)
+  assert.equal(similarBundles(it('x', 'y'), bs, 'self', 1).length, 1)
 })
 
 console.log(fail ? `${fail} FAILED` : 'ALL PASS')
