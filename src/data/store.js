@@ -1070,6 +1070,14 @@ export function saveOption(groupId, d) {
   return upsert(g.options, 'o', data)
 }
 
+// ตั้ง allow ของตัวเลือกเดียว (ใช้ซิงก์ฝั่งตรงข้ามของกติกา allow โดยไม่เขียนทับราคาของตัวเลือกนั้น)
+export function setOptionAllow(groupId, optionId, allow) {
+  const opt = findGroup(groupId)?.options?.find((x) => x.id === optionId)
+  if (!opt) return
+  if (allow && Object.keys(allow).length) opt.allow = allow
+  else delete opt.allow
+}
+
 // บันเดิ้ล (ตัวเลือกรอง ในกลุ่มเดียวกันหรือข้ามกลุ่ม ลดราคาตามขนาด)
 export const saveBundle = (d) =>
   upsert(db.bundles, 'b', { ...d, items: d.items.map((x) => ({ groupId: x.groupId, optionId: x.optionId })), discount: cleanSpecial(d.discount), types: [...(d.types || [])], typeDiscount: cleanTable(d.typeDiscount), styleDiscount: cleanTable(d.styleDiscount), styleMode: styleModeToSave(d.styleMode) })

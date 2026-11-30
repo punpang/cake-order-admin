@@ -2,9 +2,9 @@
 import MoneyInput from '../../components/MoneyInput.vue'
 import { confirmDeactivate } from '../../lib/confirm'
 import { computed, reactive, ref } from 'vue'
-import { db, findGroup, saveGroup, saveOption, saveBundle, saveShopSettings, moveItem, moveItemTo } from '../../data/store'
+import { db, findGroup, saveGroup, saveOption, setOptionAllow, saveBundle, saveShopSettings, moveItem, moveItemTo } from '../../data/store'
 import { CASH_KINDS, CASH_LABEL, cashSettingsOf } from '../../lib/cashService'
-import { allowConflict } from '../../lib/optionAllow'
+import { allowConflict, mirrorAllowUpdates } from '../../lib/optionAllow'
 import { styleRowsOf, applyStyleRow, styleSuggestion } from '../../lib/bundleByOption'
 import { showToast } from '../../lib/toast'
 import { GROUP_TYPES, APPLIES_TO, MAIN_KEYS } from '../../lib/constants'
@@ -217,6 +217,10 @@ async function saveO() {
   }
   const conflict = allowConflict(db.optionGroups, group.value.id, data)
   if (conflict) return (oError.value = conflict)
+  // ตัวเลือกทั่วไป: ซิงก์ฝั่งตรงข้ามของ allow (ฝั่งที่จำกัดอยู่แล้วเท่านั้น)
+  const general = !isType.value && !isStyle.value && !isShape.value
+  const mirror = general ? mirrorAllowUpdates(db.optionGroups, group.value.id, data) : { updates: [], error: '' }
+  if (mirror.error) return (oError.value = mirror.error)
   if (!(await confirmDeactivate(group.value.options, o, o.name))) return
   if (JSON.stringify(cashDraft.services) !== JSON.stringify(cashSettingsOf(db.shop).services)) saveShopSettings({ ...db.shop, cashService: JSON.parse(JSON.stringify(cashDraft)) })
   if (isStyle.value && o.id) {
@@ -229,6 +233,7 @@ async function saveO() {
     return
   }
   saveOption(group.value.id, data)
+  for (const u of mirror.updates) setOptionAllow(u.groupId, u.optionId, u.allow)
   oOpen.value = false
 }
 </script>
