@@ -11,7 +11,7 @@ import { isDueSoonEligible } from '../lib/dueSoon'
 import { ensureStyleGroup, STATUS, PERMISSIONS, ALL_PERMS, rolePreset, CHANNELS, CUSTOMER_CHANNEL_ORDER, channelLabel, NOTIFY_EVENTS, POS_METHODS } from '../lib/constants'
 import { activeLists, priceDetail, orderTotals, itemNets, describeSelections, styleModeToSave } from '../lib/pricing'
 import { holdErrors, holdCancelRefundOf, canHandOver } from '../lib/holdMoney'
-import { cashServicesOf, cashSettingsOf } from '../lib/cashService'
+import { cashServicesOf, cashSettingsOf, pruneScope, CASH_KINDS } from '../lib/cashService'
 import { orderCardMsg, quoteCardMsg, linkCardMsg, payCard, viewCard } from '../lib/chatCards'
 import { applyPosPromos, pointMultiplier, round2, blankSchedule } from '../lib/posPromo'
 import { prevStatus } from '../lib/orderFlow'
@@ -1808,7 +1808,14 @@ export function saveShopSettings(d) {
   db.shop.name = (d.name || '').trim() || db.shop.name
   db.shop.slotMinutes = Math.max(5, Number(d.slotMinutes) || 30)
   // บริการเกี่ยวกับเงิน: เก็บฉบับที่ผ่านการทำให้ถูกต้องแล้ว (ค่าผิดรูปแบบ = ไม่เปิดให้บริการ)
-  if (d.cashService !== undefined) db.shop.cashService = cashSettingsOf({ cashService: d.cashService })
+  if (d.cashService !== undefined) {
+    // ขอบเขตบริการ: ตัด id ของประเภท/ตัวเลือกที่ถูกลบแล้วออก (กันบริการใช้ไม่ได้โดยไม่รู้ตัว)
+    const cs = cashSettingsOf({ cashService: d.cashService })
+    const typeIds = (db.optionGroups.find((g) => g.key === 'type')?.options || []).map((o) => o.id)
+    const optionIds = db.optionGroups.flatMap((g) => (g.options || []).map((o) => o.id))
+    for (const k of CASH_KINDS) cs.services[k].scope = pruneScope(cs.services[k].scope, typeIds, optionIds)
+    db.shop.cashService = cs
+  }
   db.shop.dailyOrderCap =Math.min(9999, Math.max(0, Math.round(Number(d.dailyOrderCap) || 0)))
   db.shop.open = d.open || '09:00'
   db.shop.close = d.close || '20:00'

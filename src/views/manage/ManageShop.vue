@@ -15,6 +15,7 @@ import { cleanClosures, describeClosures, DOW_NAMES, MAX_ROWS } from '../../lib/
 import ManageShell from '../../components/ManageShell.vue'
 import AppIcon from '../../components/AppIcon.vue'
 import AppSwitch from '../../components/AppSwitch.vue'
+import CashScopeEditor from '../../components/CashScopeEditor.vue'
 import TaxAddressField from '../../components/TaxAddressField.vue'
 
 const hm = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -335,6 +336,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
           <AppSwitch v-model="st.cashService.services[k].show" :label="`เปิดให้บริการ${CASH_LABEL[k]}`" class="flex" />
           <AppSwitch v-if="st.cashService.services[k].show" v-model="st.cashService.services[k].customer" :label="`ให้ลูกค้าเห็น${CASH_LABEL[k]}`" class="flex" />
           <div><label class="label" :for="`cash-fee-${k}`">ค่าบริการ{{ CASH_LABEL[k] }} (บาท)</label><MoneyInput :id="`cash-fee-${k}`" v-model.number="st.cashService.services[k].fee" min="0" class="input" /></div>
+          <div v-if="st.cashService.services[k].show"><div class="label">{{ CASH_LABEL[k] }}ใช้กับเค้กแบบไหน</div><CashScopeEditor v-model="st.cashService.services[k].scope" /></div>
         </div>
       </div>
       <div class="border-t border-stone-100 pt-4">

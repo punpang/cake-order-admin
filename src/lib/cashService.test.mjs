@@ -2,7 +2,7 @@
 // รัน: node src/lib/cashService.test.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { cashServiceOf, cashSettingsOf } from './cashService.js'
+import { cashServiceOf, cashSettingsOf, cashServicesOf } from './cashService.js'
 import { buildQuotePayload } from './quotePrice.js'
 import { orderTotals } from './pricing.js'
 
@@ -15,13 +15,13 @@ const t = (name, fn) => { try { fn(); console.log('ok -', name) } catch (e) { fa
 t('ค่าเริ่มต้น: ไม่มีการตั้งค่า = ไม่เปิดบริการ ค่าบริการ 0 ไม่จำกัดธนบัตร', () => {
   const s = cashSettingsOf(undefined)
   assert.equal(s.maxNotes, 0)
-  for (const k of ['hide', 'pull', 'stash']) assert.deepEqual(s.services[k], { fee: 0, show: false, customer: false })
+  for (const k of ['hide', 'pull', 'stash']) assert.deepEqual(s.services[k], { fee: 0, show: false, customer: false, scope: { types: [], options: [] } })
 })
 t('ค่าตั้งผิดรูปแบบ (ค่าบริการติดลบ/ข้อความ) ถูกปรับเป็น 0 และ maxNotes ติดลบเป็น 0', () => {
   const s = cashSettingsOf({ cashService: { maxNotes: -3, services: { hide: { fee: -5, show: 'yes' }, pull: { fee: 'abc', show: true } } } })
   assert.equal(s.maxNotes, 0)
-  assert.deepEqual(s.services.hide, { fee: 0, show: false, customer: false })
-  assert.deepEqual(s.services.pull, { fee: 0, show: true, customer: false })
+  assert.deepEqual(s.services.hide, { fee: 0, show: false, customer: false, scope: { types: [], options: [] } })
+  assert.deepEqual(s.services.pull, { fee: 0, show: true, customer: false, scope: { types: [], options: [] } })
 })
 t('ไม่ใช้บริการ (ไม่มี input) → ไม่มีรายการและไม่มีเงินพัก', () => {
   assert.deepEqual(cashServiceOf(undefined, shop), { ok: true, item: null, holdMoney: null })
@@ -156,6 +156,33 @@ t('ใบเสนอลูกค้า: บริการที่ยังไ
 t('ออร์เดอร์หน้าร้าน (buildQuotePayload ไม่ตั้ง customerFacing): บริการที่ยังไม่ให้ลูกค้าเห็นยังผ่าน', () => {
   const r = buildQuotePayload({ draft: retailDraft({ cashService: { kind: 'hide', notes: { 1000: 1 } } }), customerId: 'c1', catalog: { ...golden.catalog, shop: { ...golden.catalog.shop, ...hideShop() } }, nowMs: golden.nowMs })
   assert.equal(r.ok, true, r.error)
+})
+
+// ขอบเขตตามประเภทและตัวเลือกย่อย (ตั้งที่ config.shop.cashService.services[kind].scope)
+const scopedShop = (scope, kind = 'hide') => ({ cashService: { maxNotes: 5, services: { hide: { fee: 50, show: true }, pull: { fee: 40, show: true }, stash: { fee: 30, show: true }, [kind]: { fee: kind === 'stash' ? 30 : 50, show: true, scope } } } })
+t('ร้านที่ไม่มี scope: เค้กประเภทใดก็ใช้บริการได้ (พฤติกรรมเดิม)', () => {
+  const r = cashServiceOf({ kind: 'hide', notes: { 1000: 1 } }, shop, { cake: { typeId: 't9', selections: {} } })
+  assert.equal(r.ok, true, r.error)
+})
+t('ขอบเขตประเภท: เค้กประเภทนอกขอบเขตถูกปฏิเสธพร้อมข้อความที่ชัดเจน', () => {
+  const r = cashServiceOf({ kind: 'hide', notes: { 1000: 1 } }, scopedShop({ types: ['t1'], options: [] }), { cake: { typeId: 't2', selections: {} } })
+  assert.equal(r.ok, false)
+  assert.match(r.error, /ใช้กับเค้กประเภทนี้ไม่ได้/)
+})
+t('cashServicesOf: เค้กหนึ่งชิ้นนอกขอบเขตทำให้ทั้งออร์เดอร์ไม่ผ่าน และข้อความขึ้นต้นด้วยชื่อสินค้า', () => {
+  const shopS = scopedShop({ types: ['t1'], options: [] }, 'hide')
+  const items = [
+    { id: 'a', name: 'เค้กชิ้น A', typeId: 't1', selections: {}, cashService: { kind: 'hide', notes: { 1000: 1 } } },
+    { id: 'b', name: 'เค้กชิ้น B', typeId: 't2', selections: {}, cashService: { kind: 'hide', notes: { 1000: 1 } } },
+  ]
+  const r = cashServicesOf(items, shopS)
+  assert.equal(r.ok, false)
+  assert.match(r.error, /^เค้กชิ้น B:/)
+})
+t('ขอบเขตตัวเลือกย่อย: ซ่อนของผ่านเมื่อเค้กมีตัวเลือกนั้น และไม่ผ่านเมื่อไม่มี', () => {
+  const shopS = scopedShop({ types: [], options: ['o5'] }, 'stash')
+  assert.equal(cashServiceOf({ kind: 'stash' }, shopS, { cake: { typeId: 't1', selections: { g1: 'o5' } } }).ok, true)
+  assert.equal(cashServiceOf({ kind: 'stash' }, shopS, { cake: { typeId: 't1', selections: { g1: 'o1' } } }).ok, false)
 })
 
 if (fail) { console.log(`ล้ม ${fail} รายการ`); process.exit(1) }

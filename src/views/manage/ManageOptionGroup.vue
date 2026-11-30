@@ -2,7 +2,8 @@
 import MoneyInput from '../../components/MoneyInput.vue'
 import { confirmDeactivate } from '../../lib/confirm'
 import { computed, reactive, ref } from 'vue'
-import { db, findGroup, saveGroup, saveOption, saveBundle, moveItem, moveItemTo } from '../../data/store'
+import { db, findGroup, saveGroup, saveOption, saveBundle, saveShopSettings, moveItem, moveItemTo } from '../../data/store'
+import { CASH_KINDS, CASH_LABEL, cashSettingsOf } from '../../lib/cashService'
 import { styleRowsOf, applyStyleRow, styleSuggestion } from '../../lib/bundleByOption'
 import { showToast } from '../../lib/toast'
 import { GROUP_TYPES, APPLIES_TO, MAIN_KEYS } from '../../lib/constants'
@@ -100,10 +101,22 @@ const oOpen = ref(false)
 const blank = () => ({ id: null, name: '', price: 0, pounds: 1, active: true, recipe: [], images: [], allow: {}, groups: [], sizePrices: {}, priceType: 'size', types: [], typePrices: {}, typePrice: {} })
 const o = reactive(blank())
 const oError = ref('')
+// ---------- บริการเกี่ยวกับเงินที่ใช้กับตัวเลือกนี้ (ค่าเดียวกับหน้าตั้งค่าร้าน · บันทึกพร้อมตัวเลือก) ----------
+const cashDraft = reactive(cashSettingsOf(db.shop))
+const cashKinds = computed(() => { const sv = cashSettingsOf(db.shop).services; return CASH_KINDS.filter((k) => sv[k].show) })
+const cashOn = (k) => cashDraft.services[k].scope.options.includes(o.id)
+function toggleCash(k) {
+  if (!o.id) return
+  const cur = new Set(cashDraft.services[k].scope.options)
+  if (cur.has(o.id)) cur.delete(o.id)
+  else cur.add(o.id)
+  cashDraft.services[k].scope.options = [...cur]
+}
 function editOption(opt) {
   Object.assign(o, opt ? { ...blank(), ...opt, groups: [...(opt.groups || [])], recipe: (opt.recipe || []).map((x) => ({ ...x })), images: [...(opt.images || [])], allow: JSON.parse(JSON.stringify(opt.allow || {})), forces: JSON.parse(JSON.stringify(opt.forces || {})), sizePrices: { ...(opt.sizePrices || {}) }, types: [...(opt.types || [])], typePrices: JSON.parse(JSON.stringify(opt.typePrices || {})), typePrice: { ...(opt.typePrice || {}) } } : blank())
   for (const t of db.optionGroups.find((x) => x.key === 'type')?.options || []) if (!o.typePrices[t.id]) o.typePrices[t.id] = {}
   if (!o.forces) o.forces = {}
+  Object.assign(cashDraft, cashSettingsOf(db.shop))
   oError.value = ''
   oOpen.value = true
   if (isFlavor.value) o.priceType = o.priceType === 'size' && opt ? 'size' : 'fixed' // หัวข้อหลักแบบบวกเพิ่ม: ไม่มีค่า = คงที่
@@ -201,6 +214,7 @@ async function saveO() {
     for (const lg of allowGroups.value) if (data.allow[lg.id] && !data.allow[lg.id].length) return (oError.value = `เลือก${lg.name}อย่างน้อย 1 อย่าง`)
   }
   if (!(await confirmDeactivate(group.value.options, o, o.name))) return
+  if (JSON.stringify(cashDraft.services) !== JSON.stringify(cashSettingsOf(db.shop).services)) saveShopSettings({ ...db.shop, cashService: JSON.parse(JSON.stringify(cashDraft)) })
   if (isStyle.value && o.id) {
     // รูปแบบตกแต่งที่มีอยู่แล้ว: บันทึกแล้วอยู่หน้าเดิมต่อ (ตั้งราคาหลายชุดได้ในรอบเดียว)
     applyStyleEdits(o.id)
@@ -388,6 +402,13 @@ async function saveO() {
               <button v-for="t in types" :key="t.id" type="button" class="chip" :class="o.types.includes(t.id) ? 'chip-on' : 'chip-off'" @click="toggleType(t.id)">{{ t.name }}</button>
             </div>
             <p class="mt-1 text-xs text-stone-400">{{ o.types.length ? `ใช้ได้เฉพาะ ${o.types.map(typeName).join(', ')}` : 'ไม่เลือก = ใช้ได้ทุกประเภท' }}</p>
+          </div>
+          <div v-if="cashKinds.length && !isType">
+            <div class="label">บริการเกี่ยวกับเงินที่ใช้กับตัวเลือกนี้</div>
+            <div class="flex flex-wrap gap-2">
+              <button v-for="k in cashKinds" :key="k" type="button" class="chip" :class="cashOn(k) ? 'chip-on' : 'chip-off'" :aria-pressed="cashOn(k)" @click="toggleCash(k)">{{ CASH_LABEL[k] }}</button>
+            </div>
+            <p class="mt-1 text-xs text-stone-400">ถ้าบริการนั้นยังไม่จำกัด การเลือกที่นี่จะจำกัดให้เหลือเฉพาะตัวเลือกที่เลือกไว้ · ตั้งขอบเขตทั้งหมดได้ที่หน้าตั้งค่าร้าน</p>
           </div>
           <div v-if="o.priceType === 'perPound'">
             <div class="label">ราคาต่อปอนด์ (บาท)</div>
