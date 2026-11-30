@@ -7,7 +7,7 @@ import { confirmDeactivate } from '../../lib/confirm'
 import { showToast } from '../../lib/toast'
 import { qty } from '../../lib/format'
 import { MAIN_KEYS } from '../../lib/constants'
-import { autoBundleName, bahtText, checkBundle, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, stylePricingFrom, validPct } from '../../lib/bundleEditor'
+import { autoBundleName, bahtText, checkBundle, discountFrom, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, stylePricingFrom, validPct } from '../../lib/bundleEditor'
 import { recommendPrice, subSuggestions } from '../../lib/bundleAdvice'
 import ManageShell from '../../components/ManageShell.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -204,6 +204,20 @@ function fillPercent() {
 function clearScope() {
   for (const sz of sizes.value) delete cells.value[sz.id]
   unlinkScope()
+}
+// คัดลอกส่วนลดรายขนาดของแท็บนี้จากชุดอื่น · ยังไม่บันทึกจนกว่าจะกดบันทึกบันเดิ้ล
+const discountCopyFrom = ref('')
+function copyScopeDiscount() {
+  const src = db.bundles.find((b) => b.id === discountCopyFrom.value)
+  if (!src) return
+  const picked = discountFrom(src, scope.value, sizes.value)
+  for (const sz of sizes.value) {
+    if (picked[sz.id] != null) cells.value[sz.id] = picked[sz.id]
+    else delete cells.value[sz.id]
+  }
+  unlinkScope()
+  discountCopyFrom.value = ''
+  showToast(`คัดลอกส่วนลดจาก "${src.name}" แล้ว · ยังไม่บันทึก`)
 }
 
 // ---------- 5 รูปแบบตกแต่ง (ไม่บังคับ) ----------
@@ -428,6 +442,13 @@ async function save() {
             <MoneyInput v-model="fillPct" class="input h-10 min-w-0 flex-1" placeholder="ลดกี่ % ของราคาปกติ" aria-label="ลดกี่เปอร์เซ็นต์ของราคาปกติ" />
             <button type="button" class="btn-soft h-10 shrink-0 px-3 disabled:opacity-40" :disabled="!hasItems || !(Number(fillPct) > 0)" data-fill-percent @click="fillPercent">คิดจากราคาปกติ</button>
           </div>
+        </div>
+        <div class="mt-2 flex flex-wrap items-center gap-2" data-discount-copy>
+          <select v-model="discountCopyFrom" class="input h-10 min-w-0 flex-1 text-sm" aria-label="ชุดต้นทางที่จะคัดลอกส่วนลดของแท็บนี้">
+            <option value="">คัดลอกส่วนลดของแท็บนี้จากชุด…</option>
+            <option v-for="b in copyCandidates" :key="b.id" :value="b.id">{{ b.name }}</option>
+          </select>
+          <button type="button" class="btn-soft h-10 shrink-0 px-3 text-sm disabled:opacity-40" :disabled="!discountCopyFrom" data-discount-copy-btn @click="copyScopeDiscount">คัดลอก</button>
         </div>
         <div class="mt-2 text-right">
           <button type="button" class="text-sm text-stone-500 underline underline-offset-2 hover:text-stone-800 disabled:opacity-40" :disabled="!scopeFilled(scope)" data-clear-scope @click="clearScope">ล้างส่วนลดของแท็บนี้</button>

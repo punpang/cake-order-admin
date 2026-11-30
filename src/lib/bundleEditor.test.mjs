@@ -1,6 +1,6 @@
 // ทดสอบตัวช่วยหน้าบันเดิ้ล · รัน: node src/lib/bundleEditor.test.mjs
 import assert from 'node:assert/strict'
-import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal, stylePricingFrom } from './bundleEditor.js'
+import { autoBundleName, bahtText, bundleSummary, checkBundle, effectiveDiscount, makeDraft, percentOf, regularTotal, stylePricingFrom, discountFrom } from './bundleEditor.js'
 
 let fail = 0
 const t = (name, fn) => {
@@ -158,6 +158,20 @@ t('คัดลอกราคารูปแบบตกแต่งจาก�
   assert.deepEqual(legacy.styleMode, { st1: 'own' })
   // ไม่มีชุดต้นทาง = ทุกรูปแบบเป็นส่วนลดด้านบนและว่าง
   assert.deepEqual(stylePricingFrom(null, [{ id: 'st1' }]), { styleMode: { st1: 'central' }, styleDiscount: { st1: {} } })
+})
+
+t('คัดลอกส่วนลดรายขนาดของแท็บจากชุดอื่น', () => {
+  const sizes = [{ id: 's1' }, { id: 's2' }, { id: 's3' }]
+  const src = { discount: { s1: 50, s2: 0 }, typeDiscount: { t1: { s1: 100, s3: '' }, t2: { s2: 200 } } }
+  // แท็บทุกประเภท ใช้ส่วนลดกลาง · ค่า 0 ยังคัดลอก (0 = ไม่ลดในขนาดนั้น) · ช่องว่างไม่คัดลอก
+  assert.deepEqual(discountFrom(src, 'all', sizes), { s1: 50, s2: 0 })
+  // แท็บประเภท ใช้ส่วนลดของประเภทนั้น
+  assert.deepEqual(discountFrom(src, 't1', sizes), { s1: 100 })
+  assert.deepEqual(discountFrom(src, 't2', sizes), { s2: 200 })
+  // ประเภทที่ชุดต้นทางไม่มีค่า = ว่าง
+  assert.deepEqual(discountFrom(src, 't3', sizes), {})
+  // ไม่มีชุดต้นทาง = ว่าง
+  assert.deepEqual(discountFrom(null, 'all', sizes), {})
 })
 
 console.log(fail ? `${fail} FAILED` : 'ALL PASS')
