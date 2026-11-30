@@ -1,4 +1,4 @@
-// ทดสอบการแสดงชิป allow ที่ถูกปิดจากอีกฝั่ง: ตั้งท็อปปิ้ง A ไม่ให้ใช้ร่วมกับ "สตรอว์เบอร์รี" แล้วเปิดตัวเลือกสตรอว์เบอร์รี ต้องเห็นชิป A ปิดและกดไม่ได้
+// ทดสอบการสลับ allow ทั้งสองฝั่ง: ตั้งท็อปปิ้ง A ไม่ให้ใช้ร่วมกับสตรอว์เบอร์รี เห็นเหตุผลและกดเปิดจากอีกฝั่งได้ แล้วบันทึก
 // ข้อมูลจำลองในหน่วยความจำ เปลี่ยนหน้าภายในแอป · รัน: node e2e/allowDerivedDisplay.ui.e2e.mjs -- --trace off
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -41,13 +41,26 @@ try {
   await page.locator('.label', { hasText: toppingLabel }).waitFor({ timeout: 15000 })
   const aChip = chipIn(toppingLabel, aName)
   assert.match(await aChip.getAttribute('class'), /chip-off/, 'ชิปท็อปปิ้ง A ต้องปิดเมื่อสตรอว์เบอร์รีไม่ใช้ร่วมกับ A')
-  assert.equal(await aChip.isDisabled(), true, 'ชิปที่ปิดจากอีกฝั่งต้องกดไม่ได้')
-  // ท็อปปิ้งอื่นที่ไม่ได้ตั้งจำกัดต้องยังติด
-  const other = page.locator('.label', { hasText: toppingLabel }).locator('xpath=following-sibling::div[1]').locator('button.chip').nth(1)
-  assert.match(await other.getAttribute('class'), /chip-on/, 'ท็อปปิ้งอื่นที่ไม่ได้จำกัดต้องยังติด')
+  assert.ok(await aChip.getAttribute('title'), 'ชิปที่ปิดจากอีกฝั่งต้องมีคำอธิบายเหตุผล')
+  const otherTopping = page.locator('.label', { hasText: toppingLabel }).locator('xpath=following-sibling::div[1]').locator('button.chip').nth(1)
+  assert.match(await otherTopping.getAttribute('class'), /chip-on/, 'ท็อปปิ้งอื่นที่ไม่ได้จำกัดต้องยังติด')
+  // กดเพื่อเปิดจากฝั่งนี้ แล้วบันทึก: ชิป A ต้องติดเมื่อเปิดหน้าสตรอว์เบอร์รีอีกครั้ง
+  await aChip.click()
+  assert.match(await aChip.getAttribute('class'), /chip-on/, 'กดชิปที่ถูกปิดแล้วต้องเปิด')
+  await page.locator('button.btn-primary', { hasText: /^บันทึก$/ }).first().click()
+  await page.waitForTimeout(500)
+  await listItem('สตรอว์เบอร์รี').click()
+  await page.locator('.label', { hasText: toppingLabel }).waitFor({ timeout: 15000 })
+  assert.match(await chipIn(toppingLabel, aName).getAttribute('class'), /chip-on/, 'หลังเปิดจากฝั่งนี้ ชิป A ต้องติดเมื่อเปิดซ้ำ')
+  // อีกฝั่ง: เปิดท็อปปิ้ง A ต้องเห็นสตรอว์เบอร์รีติด
+  await page.goto(`${base}/#/admin/settings/options/g_topping`, { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(() => !document.body.innerText.includes('กำลังเตรียมข้อมูล'), null, { timeout: 60000 })
+  await listItem(aName).click()
+  await page.locator('.label', { hasText: fillingLabel }).waitFor({ timeout: 15000 })
+  assert.match(await chipIn(fillingLabel, 'สตรอว์เบอร์รี').getAttribute('class'), /chip-on/, 'อีกฝั่งต้องแสดงสตรอว์เบอร์รีติด')
 
   assert.deepEqual(errors, [])
-  console.log('✓ ชิปที่ถูกปิดจากอีกฝั่งแสดงเป็นปิดและกดไม่ได้ ตัวเลือกอื่นยังติดปกติ')
+  console.log('✓ ชิปที่ถูกปิดจากอีกฝั่งมีเหตุผลและกดเปิดจากฝั่งนี้ได้ ทั้งสองฝั่งตรงกันหลังบันทึก')
 } catch (e) {
   console.log(`✗ ${e.message.split('\n')[0]} @ ${(e.stack.split('\n').find((l) => l.includes('allowDerivedDisplay')) || '').trim()}`)
   process.exitCode = 1

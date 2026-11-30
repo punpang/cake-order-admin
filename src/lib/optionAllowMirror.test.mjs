@@ -1,6 +1,6 @@
 // ทดสอบการซิงก์ฝั่งตรงข้ามของกติกา allow · รัน: node src/lib/optionAllowMirror.test.mjs
 import assert from 'node:assert/strict'
-import { mirrorAllowUpdates, excludedBy } from './optionAllow.js'
+import { mirrorAllowUpdates, excludedBy, includeOwnIn } from './optionAllow.js'
 
 let fail = 0
 const t = (name, fn) => {
@@ -32,7 +32,10 @@ t('ฝั่งตรงข้ามจำกัดอยู่แล้ว แ�
   g[1].options[0].allow = { side: ['dk'] } // ไวท์ช็อก (center) จำกัดให้ใช้ได้เฉพาะ ดาร์กช็อค
   const own = { id: 'wc', allow: { center: ['wcn'] } } // X (ไวท์ช็อค) ใช้ร่วมกับไวท์ช็อก
   const r = mirrorAllowUpdates(g, 'side', own)
-  assert.deepEqual(r.updates, [{ groupId: 'center', optionId: 'wcn', allow: { side: ['dk', 'wc'] } }])
+  assert.deepEqual(r.updates, [
+    { groupId: 'center', optionId: 'wcn', allow: { side: ['dk', 'wc'] } },
+    { groupId: 'center', optionId: 'straw', allow: { side: ['dk'] } },
+  ])
   assert.equal(r.error, '')
 })
 
@@ -85,6 +88,34 @@ t('excludedBy: ไม่มี id ของตัวเลือกที่แ�
   const g = groups()
   g[1].options[0].allow = { side: ['dk'] }
   assert.equal(excludedBy(g, 'side', undefined, 'center', 'wcn'), false)
+})
+
+t('เจ้าของปิดตัวเลือกที่ไม่จำกัด → สร้างการจำกัดให้ใช้ได้ทุกตัวยกเว้นเจ้าของ', () => {
+  const g = groups()
+  const own = { id: 'wc', allow: { center: ['wcn'] } } // wc ใช้ร่วมได้เฉพาะ wcn
+  const r = mirrorAllowUpdates(g, 'side', own)
+  assert.deepEqual(r.updates, [{ groupId: 'center', optionId: 'straw', allow: { side: ['dk'] } }])
+  assert.equal(r.error, '')
+})
+
+t('ไม่สร้างการจำกัดเมื่อตัวเลือกไม่ได้อยู่ในกลุ่มเจ้าของ', () => {
+  const g = groups()
+  const own = { id: 'cake', allow: { center: ['wcn'] } }
+  assert.deepEqual(mirrorAllowUpdates(g, 'side', own).updates, [])
+})
+
+t('includeOwnIn: เพิ่มเจ้าของในรายการที่จำกัดไว้', () => {
+  const g = groups()
+  g[0].options.push({ id: 'mc' }) // ให้กลุ่มเจ้าของมีตัวเลือกมากกว่า 2 เพื่อไม่ให้ครบทุกตัว
+  g[1].options[0].allow = { side: ['dk'] }
+  assert.deepEqual(includeOwnIn(g, 'side', 'wc', 'center', 'wcn'), { side: ['dk', 'wc'] })
+})
+
+t('includeOwnIn: ครบทุกตัวเลือกของกลุ่มเจ้าของ = ลบข้อจำกัด', () => {
+  const g = groups()
+  g[1].options[0].allow = { side: ['dk'] }
+  g[0].options = [{ id: 'wc' }, { id: 'dk' }]
+  assert.deepEqual(includeOwnIn(g, 'side', 'wc', 'center', 'wcn'), {})
 })
 
 if (fail) {
