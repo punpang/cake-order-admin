@@ -1,7 +1,7 @@
 <script setup>
 import { money, num } from '../lib/format'
 import { MAIN_KEYS } from '../lib/constants'
-import { typePrice, typeSizePrice, flavorPrice, stylePrice, shapePrice, isSizePriced, optionPrice, isFixed, isPerPound, sizePoundsOf, forType, bundleTags, hasPick, singleBundleExtends, idsOf } from '../lib/pricing'
+import { typePrice, typeSizePrice, flavorPrice, stylePrice, shapePrice, isSizePriced, optionPrice, isFixed, isPerPound, sizePoundsOf, forType, bundleTags, showsTagBadge, hasPick, singleBundleExtends, idsOf } from '../lib/pricing'
 import { db } from '../data/store'
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
@@ -86,6 +86,7 @@ function pick(groupId, optionId, required) {
 
 const tags = computed(() => bundleTags(props.bundles, props.allGroups || props.groups, { ...props.context, ...selections.value }, { typeId: props.typeOpt?.id || null, sizeIds: props.sizeIds, allow: props.allow, scopes: props.scopes }))
 const tagOf = (g, o) => tags.value.get(`${g.id}:${o.id}`) || null
+const badgeOf = (g, o) => (showsTagBadge(tagOf(g, o)) ? tagOf(g, o) : null)
 // ป้าย: ยังไม่ได้ลดจริง (ต้องเลือกเพิ่ม) = สีส้ม "เลือกเพิ่ม → -x฿" · ชุดครบแทนชุดเดิมที่ลดเท่ากัน = "เลือกเพิ่ม → ครบชุดรวม x฿" (ไม่ได้ลดเพิ่ม) · ได้ลดแล้ว = สีเขียวทึบ "✓ ลดแล้ว -x฿" · ตัวที่เลือกไว้แล้วแต่ยังไม่ครบชุดไม่ติดป้าย
 const tagText = (t) =>
   t.state === 'done' ? `✓ ลดแล้ว -${num(t.amount)}฿` : t.setTotal != null ? `เลือกเพิ่ม → ครบชุดรวม ${num(t.setTotal)}฿` : `เลือกเพิ่ม → -${num(t.amount)}฿`
@@ -130,7 +131,7 @@ const isOn = (g, o) =>
           :data-locked="isLocked(g, o) || null"
           @click="g.type === 'multi' ? toggle(g.id, o.id) : pick(g.id, o.id, g.required)"
         >
-          <span v-if="tagOf(g, o)" class="pointer-events-none max-w-full rounded-full px-2 py-0.5 text-xs leading-tight font-bold shadow-sm" :class="tagOf(g, o).state === 'done' ? 'bg-success-700 text-white' : 'bg-warning-700 text-white'">{{ tagText(tagOf(g, o)) }}</span>
+          <span v-if="badgeOf(g, o)" class="pointer-events-none max-w-full rounded-full px-2 py-0.5 text-xs leading-tight font-bold shadow-sm" :class="badgeOf(g, o).state === 'done' ? 'bg-success-700 text-white' : 'bg-warning-700 text-white'">{{ tagText(badgeOf(g, o)) }}</span>
           <span class="inline-flex min-w-0 items-center gap-1.5">
             <AppIcon v-if="isOn(g, o)" name="check" :size="14" class="text-brand-600" />
             <span class="min-w-0 break-words">{{ o.name }}</span>

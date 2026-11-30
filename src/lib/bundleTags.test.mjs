@@ -1,6 +1,6 @@
 // ทดสอบป้ายและคำแนะนำบันเดิ้ลบนตัวเลือก (ข้อมูลแบบเดียวกับกลุ่ม "ขอบบนเค้ก": ชุดคู่ 3 ชุด + ชุด 3 ตัว ลด 100 ทุกชุด) · รัน: node src/lib/bundleTags.test.mjs
 import assert from 'node:assert/strict'
-import { bundleHints, bundleTags } from './pricing.js'
+import { bundleHints, bundleTags, showsTagBadge } from './pricing.js'
 
 let fail = 0
 const t = (name, fn) => {
@@ -99,6 +99,14 @@ t('คำแนะนำ: ไม่มีชุดคู่ → เสนอโ�
   assert.equal(hints.length, 1)
   assert.equal(hints[0].tie, false)
   assert.equal(hints[0].amount, 100)
+})
+t('ป้ายบันเดิ้ลไม่แสดงเมื่อยอดที่โชว์เป็น 0 แต่แสดงเมื่อมากกว่า 0 และแสดงเสมอเมื่อได้ลดแล้ว', () => {
+  assert.equal(showsTagBadge(null), false)
+  assert.equal(showsTagBadge({ state: 'partner', setTotal: 0, amount: 100 }), false)
+  assert.equal(showsTagBadge({ state: 'partner', setTotal: 220, amount: 50 }), true)
+  assert.equal(showsTagBadge({ state: 'idle', setTotal: null, amount: 0 }), false)
+  assert.equal(showsTagBadge({ state: 'idle', setTotal: null, amount: 50 }), true)
+  assert.equal(showsTagBadge({ state: 'done', setTotal: 0, amount: 0 }), true)
 })
 
 console.log(fail ? `\nไม่ผ่าน ${fail} กรณี` : '\nผ่านทั้งหมด')
