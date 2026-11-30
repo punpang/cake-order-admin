@@ -10,3 +10,28 @@ export function allowConflict(groups, ownGroupId, option) {
   }
   return ''
 }
+
+// ซิงก์ฝั่งตรงข้ามของกติกา allow (ใช้เฉพาะตัวเลือกทั่วไป) · คืนรายการตัวเลือกอื่นที่ต้องเปลี่ยน allow ของกลุ่มเจ้าของ
+// กติกา: ฝั่งตรงข้ามถูกเปลี่ยนเฉพาะเมื่อมีรายการจำกัดกลุ่มเจ้าของอยู่แล้ว (ไม่จำกัด = ไม่เพิ่มอะไรให้)
+// ถ้า X ใช้ร่วมกับ o → ต้องมี X ใน allow ของ o · ถ้า X ไม่ใช้ร่วมกับ o → ต้องไม่มี X ใน allow ของ o
+// ถ้าการเอาออกทำให้ o ไม่เหลือตัวเลือกในกลุ่มเจ้าของ → คืน error
+export function mirrorAllowUpdates(groups, ownGroupId, option) {
+  const updates = []
+  const own = option?.id
+  if (!own) return { updates, error: '' }
+  for (const g of groups || []) {
+    if (g.id === ownGroupId) continue
+    const xs = Array.isArray(option.allow?.[g.id]) ? option.allow[g.id] : null
+    for (const o of g.options || []) {
+      const ol = o.allow?.[ownGroupId]
+      if (!Array.isArray(ol)) continue
+      const want = xs ? xs.includes(o.id) : true
+      const has = ol.includes(own)
+      if (want === has) continue
+      const next = want ? [...ol, own] : ol.filter((id) => id !== own)
+      if (!next.length) return { updates: [], error: `ไม่เหลือตัวเลือกที่ใช้ร่วมกับ "${o.name}" ได้ · เปิดอย่างน้อย 1 อย่าง` }
+      updates.push({ groupId: g.id, optionId: o.id, allow: { ...o.allow, [ownGroupId]: next } })
+    }
+  }
+  return { updates, error: '' }
+}
