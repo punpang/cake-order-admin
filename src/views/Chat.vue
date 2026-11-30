@@ -326,7 +326,7 @@ function doCreate() {
 
       <!-- เธรด -->
       <section v-if="current" :class="[cardCls, orderOpen ? 'hidden lg:flex' : 'flex']" :aria-label="`แชทกับ ${chName}`">
-        <header class="flex items-center gap-1 border-b border-stone-200 bg-white px-2 lg:gap-2 lg:px-4 lg:py-2.5" :class="kb.open ? 'py-1' : 'py-2'">
+        <header class="flex items-center gap-1 border-b border-stone-200 bg-white pl-2 pr-[6.5rem] lg:gap-2 lg:px-4 lg:py-2.5" :class="kb.open ? 'py-1' : 'py-2'">
           <RouterLink to="/admin/chat" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-600 hover:bg-stone-100 md:hidden" aria-label="กลับไปรายการแชท">
             <AppIcon name="back" :size="22" />
           </RouterLink>
