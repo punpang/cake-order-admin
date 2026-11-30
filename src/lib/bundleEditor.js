@@ -299,6 +299,30 @@ export function discountFrom(src, scopeKey, sizes = []) {
   return out
 }
 
+// ค้นหาชุดต้นทางจากชื่อชุดหรือชื่อตัวเลือกในชุด (ไม่สนตัวพิมพ์ ตัดช่องว่างหน้าหลัง) · คำค้นว่าง = ทุกชุด
+export function filterBundles(bundles, query, groups = []) {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return bundles
+  return bundles.filter((b) => `${b.name || ''} ${autoBundleName(b.items, groups)}`.toLowerCase().includes(q))
+}
+
+// ชุดที่ตัวเลือกคล้ายกับชุดนี้: ความคล้าย = ตัวเลือกที่ตรงกัน / ตัวเลือกทั้งหมดของสองชุด (Jaccard) · ไม่รวมชุดตัวเอง · เรียงจากคล้ายมากไปน้อย
+export function similarBundles(items, bundles, selfId = null, limit = 3) {
+  const mine = new Set((items || []).map(keyOf))
+  if (!mine.size) return []
+  return bundles
+    .filter((b) => b.id !== selfId && (b.items || []).length)
+    .map((b) => {
+      const theirs = new Set(b.items.map(keyOf))
+      const shared = [...mine].filter((k) => theirs.has(k)).length
+      const union = new Set([...mine, ...theirs]).size
+      return { bundle: b, shared, score: shared / union }
+    })
+    .filter((x) => x.shared > 0)
+    .sort((a, b) => b.score - a.score || b.shared - a.shared)
+    .slice(0, limit)
+}
+
 // รูปแบบตกแต่งใช้กับชุดนี้ได้ไหม: รูปแบบที่ไม่จำกัดหัวข้อ (groups ว่าง) ใช้ได้ทุกชุด · จำกัดหัวข้อ = ทุกตัวเลือกในชุดต้องอยู่ในหัวข้อที่เปิดไว้ (ตรงกับ usableWithStyle ในหน้าตั้งค่ารูปแบบ)
 export function styleUsableFor(style, b) {
   const gs = style?.groups || []

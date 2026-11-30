@@ -7,7 +7,7 @@ import { confirmDeactivate } from '../../lib/confirm'
 import { showToast } from '../../lib/toast'
 import { qty } from '../../lib/format'
 import { MAIN_KEYS } from '../../lib/constants'
-import { autoBundleName, bahtText, checkBundle, discountFrom, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, copyStyleTo, styleMissingGroups, styleUsableFor, validPct } from '../../lib/bundleEditor'
+import { autoBundleName, bahtText, checkBundle, discountFrom, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, copyStyleTo, styleMissingGroups, styleUsableFor, validPct, filterBundles, similarBundles } from '../../lib/bundleEditor'
 import { recommendPrice, subSuggestions } from '../../lib/bundleAdvice'
 import ManageShell from '../../components/ManageShell.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -205,20 +205,42 @@ function clearScope() {
   for (const sz of sizes.value) delete cells.value[sz.id]
   unlinkScope()
 }
-// คัดลอกส่วนลดรายขนาดของแท็บนี้จากชุดอื่น · ยังไม่บันทึกจนกว่าจะกดบันทึกบันเดิ้ล
-const discountCopyFrom = ref('')
-function copyScopeDiscount() {
-  const src = db.bundles.find((b) => b.id === discountCopyFrom.value)
-  if (!src) return
-  const picked = discountFrom(src, scope.value, sizes.value)
+// ใส่ส่วนลดรายขนาดจากแท็บ fromKey ของ src ลงแท็บนี้ · ช่องที่ต้นทางว่างจะถูกล้าง
+// carryPct = คัดลอกภายในชุดเดียวกันเท่านั้น จึงย้ายเปอร์เซ็นต์ที่ตั้งไว้ไปด้วย
+function applyScopeFrom(src, fromKey, { carryPct = false } = {}) {
+  const picked = discountFrom(src, fromKey, sizes.value)
+  const p = carryPct ? (fromKey === 'all' ? src.pct : src.typePct?.[fromKey]) : null
   for (const sz of sizes.value) {
     if (picked[sz.id] != null) cells.value[sz.id] = picked[sz.id]
     else delete cells.value[sz.id]
   }
   unlinkScope()
+  if (p == null) return
+  if (scope.value === 'all') draft.pct = p
+  else draft.typePct = { ...(draft.typePct || {}), [scope.value]: p }
+}
+// คัดลอกส่วนลดของแท็บนี้จากชุดอื่น · ยังไม่บันทึกจนกว่าจะกดบันทึกบันเดิ้ล
+const discountCopyFrom = ref('')
+const discountCopyQuery = ref('')
+const copyMatches = computed(() => filterBundles(copyCandidates.value, discountCopyQuery.value, db.optionGroups).slice(0, 8))
+const hasScopeDiscount = (b, key) => Object.keys(discountFrom(b, key, sizes.value)).length > 0
+function copyScopeDiscount(srcId = discountCopyFrom.value) {
+  const src = db.bundles.find((b) => b.id === srcId)
+  if (!src) return
+  applyScopeFrom(src, scope.value)
   discountCopyFrom.value = ''
+  discountCopyQuery.value = ''
   showToast(`คัดลอกส่วนลดจาก "${src.name}" แล้ว · ยังไม่บันทึก`)
 }
+// ตั้งราคาแบบเร็ว: คัดลอกจากแท็บอื่นของชุดเดียวกัน (ทุกประเภท / ประเภทที่เปิดไว้)
+const copySources = computed(() => scopes.value.filter((s) => s.key !== scope.value))
+function copyFromTab(fromKey) {
+  const from = scopes.value.find((s) => s.key === fromKey)
+  applyScopeFrom(draft, fromKey, { carryPct: true })
+  showToast(`คัดลอกราคาจาก "${from?.label}" แล้ว · ยังไม่บันทึก`)
+}
+// ชุดที่ตัวเลือกใกล้เคียงกัน ให้ใช้ส่วนลดของแท็บนี้จากชุดนั้นได้
+const similar = computed(() => similarBundles(draft.items, db.bundles, draft.id, 3))
 
 // ---------- 5 รูปแบบตกแต่ง (ไม่บังคับ) ----------
 const hasOwnStyle = computed(() => styles.value.some((st) => draft.styleMode[st.id] === 'own'))
@@ -438,6 +460,19 @@ async function save() {
         </p>
         <p v-else-if="scopeFilled(scope)" class="mt-2 text-xs text-stone-500" data-unlink-hint>ตั้งเป็นบาทเองอยู่ · ถ้าอยากให้หน้ารายการแจ้งเมื่อราคาตัวเลือกเปลี่ยน กรอกเปอร์เซ็นต์แล้วกด "คิดจากราคาปกติ"</p>
 
+        <div v-if="copySources.length" class="mt-4 flex flex-wrap items-center gap-2" data-quick-copy>
+          <span class="text-xs text-stone-500">ตั้งราคาเร็ว · คัดลอกจาก</span>
+          <button
+            v-for="s in copySources"
+            :key="s.key"
+            type="button"
+            class="chip chip-off text-sm disabled:opacity-40"
+            :disabled="!scopeFilled(s.key)"
+            :data-quick-copy-from="s.key"
+            @click="copyFromTab(s.key)"
+          >{{ s.label }}</button>
+        </div>
+
         <div class="mt-4 grid gap-2 sm:grid-cols-2">
           <div class="flex items-center gap-2">
             <MoneyInput v-model="fillAmount" class="input h-10 min-w-0 flex-1" placeholder="ลดเท่ากันทุกขนาด (บาท)" aria-label="ลดเท่ากันทุกขนาด (บาท)" data-fill-input />
@@ -448,12 +483,26 @@ async function save() {
             <button type="button" class="btn-soft h-10 shrink-0 px-3 disabled:opacity-40" :disabled="!hasItems || !(Number(fillPct) > 0)" data-fill-percent @click="fillPercent">คิดจากราคาปกติ</button>
           </div>
         </div>
-        <div class="mt-2 flex flex-wrap items-center gap-2" data-discount-copy>
-          <select v-model="discountCopyFrom" class="input h-10 min-w-0 flex-1 text-sm" aria-label="ชุดต้นทางที่จะคัดลอกส่วนลดของแท็บนี้">
-            <option value="">คัดลอกส่วนลดของแท็บนี้จากชุด…</option>
-            <option v-for="b in copyCandidates" :key="b.id" :value="b.id">{{ b.name }}</option>
-          </select>
-          <button type="button" class="btn-soft h-10 shrink-0 px-3 text-sm disabled:opacity-40" :disabled="!discountCopyFrom" data-discount-copy-btn @click="copyScopeDiscount">คัดลอก</button>
+        <div class="mt-2" data-discount-copy>
+          <div class="flex items-center gap-2">
+            <input v-model="discountCopyQuery" type="search" class="input h-10 min-w-0 flex-1 text-sm" placeholder="ค้นหาชุดที่จะคัดลอกส่วนลดของแท็บนี้" aria-label="ค้นหาชุดต้นทางที่จะคัดลอกส่วนลดของแท็บนี้" data-discount-copy-search />
+            <button type="button" class="btn-soft h-10 shrink-0 px-3 text-sm disabled:opacity-40" :disabled="!discountCopyFrom" data-discount-copy-btn @click="copyScopeDiscount()">คัดลอก</button>
+          </div>
+          <ul v-if="copyMatches.length" class="mt-2 flex flex-wrap gap-2" data-copy-picks>
+            <li v-for="b in copyMatches" :key="b.id">
+              <button type="button" class="chip text-sm" :class="discountCopyFrom === b.id ? 'chip-on' : 'chip-off'" :aria-pressed="discountCopyFrom === b.id" :data-copy-pick="b.id" @click="discountCopyFrom = b.id">{{ b.name }}</button>
+            </li>
+          </ul>
+          <p v-else-if="discountCopyQuery.trim()" class="mt-2 text-xs text-stone-500" data-copy-empty>ไม่พบชุดที่ตรงกับ "{{ discountCopyQuery.trim() }}"</p>
+        </div>
+        <div v-if="similar.length" class="mt-3 rounded-xl border border-stone-200 p-3" data-similar-bundles>
+          <p class="text-xs font-medium text-stone-600">ชุดที่ตัวเลือกใกล้เคียง · ใช้ส่วนลดของแท็บนี้จากชุดนั้น</p>
+          <ul class="mt-2 space-y-2">
+            <li v-for="s in similar" :key="s.bundle.id" class="flex items-center gap-2" :data-similar="s.bundle.id">
+              <span class="min-w-0 flex-1 truncate text-sm text-stone-800">{{ s.bundle.name }} <span class="text-xs text-stone-500">· ตรง {{ s.shared }} ตัวเลือก</span></span>
+              <button type="button" class="btn-soft h-9 shrink-0 px-3 text-sm disabled:opacity-40" :disabled="!hasScopeDiscount(s.bundle, scope)" :data-similar-btn="s.bundle.id" @click="copyScopeDiscount(s.bundle.id)">ใช้ส่วนลดนี้</button>
+            </li>
+          </ul>
         </div>
         <div class="mt-2 text-right">
           <button type="button" class="text-sm text-stone-500 underline underline-offset-2 hover:text-stone-800 disabled:opacity-40" :disabled="!scopeFilled(scope)" data-clear-scope @click="clearScope">ล้างส่วนลดของแท็บนี้</button>
