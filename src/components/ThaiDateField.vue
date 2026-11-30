@@ -31,7 +31,7 @@ const years = computed(() => {
 </script>
 
 <template>
-  <div class="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.5fr)_minmax(0,1.3fr)] gap-2" role="group" :aria-label="label">
+  <div class="grid grid-cols-[minmax(4.75rem,0.8fr)_minmax(0,1.5fr)_minmax(5.75rem,1.3fr)] gap-2" role="group" :aria-label="label">
     <select class="input pr-8 text-ellipsis" :value="part.d || ''" :aria-label="`${label} วัน`" @change="set('d', $event.target.value)">
       <option value="">วัน</option>
       <option v-for="d in days" :key="d" :value="d">{{ d }}</option>

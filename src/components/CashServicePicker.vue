@@ -1,8 +1,8 @@
 <script setup>
 // บริการเกี่ยวกับเงินของรายการเค้ก (ไม่บังคับ): ซ่อนเงิน / ดึงเงิน / ซ่อนของ · เงินพักไม่ใช่รายได้
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { db } from '../data/store'
-import { CASH_KINDS, CASH_LABEL, cashSettingsOf, cashServiceOf } from '../lib/cashService'
+import { CASH_KINDS, CASH_LABEL, cashSettingsOf, cashServiceOf, scopeAllows } from '../lib/cashService'
 import { NOTE_VALUES, holdCountOf, holdAmountOf } from '../lib/holdMoney'
 import { money } from '../lib/format'
 import AppIcon from './AppIcon.vue'
@@ -10,12 +10,18 @@ import AppIcon from './AppIcon.vue'
 const props = defineProps({
   modelValue: { type: Object, default: undefined }, // { kind, notes? } หรือ undefined = ไม่ใช้บริการ
   customerFacing: { type: Boolean, default: false }, // ใบเสนอในแชท → แสดงเฉพาะบริการที่เปิด "ให้ลูกค้าเห็น"
+  cake: { type: Object, default: null }, // รายการเค้กที่กำลังสั่ง (typeId, selections, tiers) ใช้กรองตามขอบเขตของบริการ
 })
 const emit = defineEmits(['update:modelValue'])
 
 const settings = computed(() => cashSettingsOf(db.shop))
-const kinds = computed(() => CASH_KINDS.filter((k) => settings.value.services[k].show && (!props.customerFacing || settings.value.services[k].customer)))
-const err = computed(() => (props.modelValue ? (cashServiceOf(props.modelValue, db.shop, { customerFacing: props.customerFacing }).error || '') : ''))
+const inScope = (k) => !props.cake || scopeAllows(settings.value.services[k].scope, props.cake)
+const kinds = computed(() => CASH_KINDS.filter((k) => settings.value.services[k].show && (!props.customerFacing || settings.value.services[k].customer) && inScope(k)))
+// เปลี่ยนเค้กแล้วบริการที่เลือกไว้ใช้ไม่ได้อีก → เคลียร์ให้ตรงกับขอบเขตใหม่
+watch(() => [props.cake?.typeId, JSON.stringify([props.cake?.selections, props.cake?.tiers])], () => {
+  if (props.modelValue?.kind && !inScope(props.modelValue.kind)) emit('update:modelValue', undefined)
+})
+const err = computed(() => (props.modelValue ? (cashServiceOf(props.modelValue, db.shop, { customerFacing: props.customerFacing, cake: props.cake }).error || '') : ''))
 const amount = computed(() => holdAmountOf(props.modelValue?.notes || {}))
 
 function pick(kind) {

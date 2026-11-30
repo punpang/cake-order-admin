@@ -23,6 +23,7 @@ import { parseBirthday, mdLabel } from '../lib/birthday'
 import { OCCASIONS } from '../lib/occasion'
 import { cashServicesOf } from '../lib/cashService'
 import SmsTick from '../components/SmsTick.vue'
+import { recentCustomerIds } from '../lib/recentCustomers'
 
 // ใช้ได้ 2 แบบ: หน้าเต็ม (/orders/new) หรือแผงในแชท (embedded + draft ของแชทจาก store → สลับไปมาข้อมูลไม่หาย)
 const props = defineProps({
@@ -77,6 +78,8 @@ const matches = computed(() => {
   return list.slice(0, 8)
 })
 const initial = (n) => (n || '').replace(/^คุณ/, '').trim().charAt(0)
+// ชิปลูกค้าล่าสุด (แสดงเมื่อยังไม่พิมพ์ค้นหา) เพื่อเลือกลูกค้าเดิมได้ในคลิกเดียว
+const recentCustomers = computed(() => recentCustomerIds(db.orders, db.customers, 4).map(findCustomer))
 
 // ในแชท: เลือก/สร้างลูกค้า = ผูกแชทกับลูกค้าด้วย (ลูกค้าทุกคนต้องมีเบอร์โทร)
 const chat = computed(() => (props.chatId ? findChat(props.chatId) : null))
@@ -280,6 +283,11 @@ async function quote() {
     <!-- PC: ฟอร์มซ้าย + แผงสรุปขวา (ขั้นสรุปมีรายละเอียดครบอยู่แล้ว จึงไม่แสดงแผง) -->
     <div :class="sideSummary ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_26rem] 2xl:grid-cols-[minmax(0,1fr)_30rem]' : (embedded ? '' : 'lg:max-w-3xl')">
     <div class="min-w-0" :class="embedded ? '' : 'lg:max-w-3xl'">
+    <!-- error: อยู่บนสุดของขั้นปัจจุบัน ไม่ต้องเลื่อนลงไปหาปุ่มล่าง -->
+    <div v-if="error" role="alert" class="mb-3 flex items-center gap-2 rounded-xl bg-danger-50 p-3 text-sm text-danger-700">
+      <AppIcon name="alert" :size="18" /> {{ error }}
+    </div>
+
     <!-- ขั้นตอน -->
     <ol class="card mb-4 flex items-center gap-1 p-2.5">
       <li v-for="(s, i) in steps" :key="s" class="flex min-w-0 flex-1 items-center">
@@ -327,6 +335,12 @@ async function quote() {
       </div>
 
       <template v-else-if="!showNew">
+        <div v-if="!q && recentCustomers.length" class="mb-3">
+          <div class="mb-1.5 text-xs font-medium text-stone-500">ลูกค้าล่าสุด</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="c in recentCustomers" :key="c.id" type="button" class="chip chip-off" @click="pickCustomer(c)">{{ c.name }}</button>
+          </div>
+        </div>
         <label class="relative mb-3 block">
           <AppIcon name="search" class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400" />
           <input v-model="q" class="input pl-10" placeholder="ค้นหา ชื่อ / เบอร์" />
@@ -444,12 +458,18 @@ async function quote() {
         </div>
       </div>
 
-      <div class="card">
+      <details class="card group" :open="!!(form.birthday?.name || form.birthday?.day || form.occasionKind)" data-extras>
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-stone-800">
+          <span class="flex items-center gap-2"><AppIcon name="cake" class="text-brand-600" /> รายละเอียดเพิ่มเติม <span class="font-normal text-stone-400">(ไม่บังคับ)</span></span>
+          <AppIcon name="next" :size="14" class="shrink-0 text-stone-500 transition group-open:rotate-90" />
+        </summary>
+        <div class="mt-3 space-y-3">
+      <div class="rounded-xl border border-stone-200/70 p-3">
         <div class="card-title"><AppIcon name="cake" class="text-brand-600" /> วันเกิด <span class="font-normal text-stone-400">(ไม่บังคับ ใช้เตือนปีถัดไป)</span></div>
         <BirthdayFields v-model="form.birthday" />
       </div>
 
-      <div class="card space-y-3">
+      <div class="rounded-xl border border-stone-200/70 p-3 space-y-3">
         <div class="card-title">โอกาสของการสั่ง <span class="font-normal text-stone-400">(ไม่บังคับ · ถามลูกค้าได้)</span></div>
         <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-2 2xl:grid-cols-3" role="radiogroup" aria-label="โอกาสของการสั่ง">
           <button v-for="o in OCCASIONS" :key="o.key" type="button" class="chip" :class="form.occasionKind === o.key ? 'chip-on' : 'chip-off'" role="radio" :aria-checked="form.occasionKind === o.key" @click="form.occasionKind = form.occasionKind === o.key ? '' : o.key; if (!form.occasionKind) form.occasionConsent = false">{{ o.label }}</button>
@@ -459,6 +479,8 @@ async function quote() {
           <span>ลูกค้ายินยอมให้ร้านใช้โอกาสนี้เป็นสถิติรวมไม่ระบุตัวตน เพื่อแนะนำสินค้า (ไม่เก็บเพศ อายุ หรือข้อมูลของผู้รับ)</span>
         </label>
       </div>
+        </div>
+      </details>
       </div>
     </section>
 
@@ -541,9 +563,10 @@ async function quote() {
       </div>
     </section>
 
-    <!-- error -->
-    <div v-if="error" class="mt-3 flex items-center gap-2 rounded-xl bg-danger-50 p-3 text-sm text-danger-700">
-      <AppIcon name="alert" :size="18" /> {{ error }}
+    <!-- แถบสรุปบนมือถือ (จอกว้างมีแผงสรุปด้านขวาแล้ว) -->
+    <div v-if="sideSummary && step < 3" class="mt-3 flex items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-2 text-sm lg:hidden">
+      <span class="min-w-0 truncate text-stone-700">{{ customer?.name || 'ยังไม่เลือกลูกค้า' }} · {{ form.items.length }} รายการ</span>
+      <b class="shrink-0 tabular-nums text-stone-900">{{ money(totals.total) }}</b>
     </div>
 
     <!-- ปุ่มล่าง -->

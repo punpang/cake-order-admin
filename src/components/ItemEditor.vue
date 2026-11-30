@@ -214,7 +214,7 @@ function save() {
   const err = {}
   if (form.kind === 'retail' && !form.retailId) err.product = 'เลือกสินค้า'
   // บริการเกี่ยวกับเงินของรายการ (เฉพาะสั่งออร์เดอร์ใหม่ ไม่ใช่แก้ออร์เดอร์เดิม)
-  if (!props.order && form.cashService && !cashServiceOf(form.cashService, db.shop, { customerFacing: props.customerFacing }).ok) err.cash = 'บริการเกี่ยวกับเงินไม่ถูกต้อง'
+  if (!props.order && form.cashService && !cashServiceOf(form.cashService, db.shop, { customerFacing: props.customerFacing, cake: form }).ok) err.cash = 'บริการเกี่ยวกับเงินไม่ถูกต้อง'
   const empty = (v) => v == null || v === ''
   const allowW = allowFor(form.tiers[0])
   for (const g of wholeGroups.value) {
@@ -408,7 +408,7 @@ const scopesFor = (t) => ({ tier: { typeId: typeOptOf(t)?.id || null, styleId: s
     <OptionPicker compact v-model="form.selections" :scopes="scopesFor(form.tiers[0])" :bundles="form.kind === 'custom' ? db.bundles : []" :context="form.tiers[0]?.selections || {}" :groups="wholeGroups" :all-groups="groups" :errors="errors" :active="active" :allow="form.kind === 'custom' ? allowFor(form.tiers[0]) : null" :size-ids="allSizeIds" :type-opt="form.kind === 'custom' ? typeOptOf(form.tiers[0]) : readyTypeOpt" />
     <BundleHint v-if="form.kind === 'custom'" scope="whole" :bundles="db.bundles" :groups="groups" :tier-sels="form.tiers[0]?.selections || null" :whole-sels="form.selections" :size-ids="allSizeIds" :type-id="typeOptOf(form.tiers[0])?.id || null" :style-id="styleIdOf(form.tiers[0])" :allow="allowFor(form.tiers[0])" />
 
-    <CashServicePicker v-if="!props.order" v-model="form.cashService" :customer-facing="props.customerFacing" class="mt-3" />
+    <CashServicePicker v-if="!props.order" v-model="form.cashService" :customer-facing="props.customerFacing" :cake="form" class="mt-3" />
 
     <div v-if="healthText()" class="mt-3 rounded-2xl border border-warning-200 bg-warning-50 p-3.5">
       <label class="flex items-start gap-2 text-sm text-warning-800">

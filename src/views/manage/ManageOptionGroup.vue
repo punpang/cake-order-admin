@@ -2,7 +2,9 @@
 import MoneyInput from '../../components/MoneyInput.vue'
 import { confirmDeactivate } from '../../lib/confirm'
 import { computed, reactive, ref } from 'vue'
-import { db, findGroup, saveGroup, saveOption, saveBundle, moveItem, moveItemTo } from '../../data/store'
+import { db, findGroup, saveGroup, saveOption, saveBundle, saveShopSettings, moveItem, moveItemTo } from '../../data/store'
+import { CASH_KINDS, CASH_LABEL, cashSettingsOf } from '../../lib/cashService'
+import { allowConflict } from '../../lib/optionAllow'
 import { styleRowsOf, applyStyleRow, styleSuggestion } from '../../lib/bundleByOption'
 import { showToast } from '../../lib/toast'
 import { GROUP_TYPES, APPLIES_TO, MAIN_KEYS } from '../../lib/constants'
@@ -100,10 +102,22 @@ const oOpen = ref(false)
 const blank = () => ({ id: null, name: '', price: 0, pounds: 1, active: true, recipe: [], images: [], allow: {}, groups: [], sizePrices: {}, priceType: 'size', types: [], typePrices: {}, typePrice: {} })
 const o = reactive(blank())
 const oError = ref('')
+// ---------- บริการเกี่ยวกับเงินที่ใช้กับตัวเลือกนี้ (ค่าเดียวกับหน้าตั้งค่าร้าน · บันทึกพร้อมตัวเลือก) ----------
+const cashDraft = reactive(cashSettingsOf(db.shop))
+const cashKinds = computed(() => { const sv = cashSettingsOf(db.shop).services; return CASH_KINDS.filter((k) => sv[k].show) })
+const cashOn = (k) => cashDraft.services[k].scope.options.includes(o.id)
+function toggleCash(k) {
+  if (!o.id) return
+  const cur = new Set(cashDraft.services[k].scope.options)
+  if (cur.has(o.id)) cur.delete(o.id)
+  else cur.add(o.id)
+  cashDraft.services[k].scope.options = [...cur]
+}
 function editOption(opt) {
   Object.assign(o, opt ? { ...blank(), ...opt, groups: [...(opt.groups || [])], recipe: (opt.recipe || []).map((x) => ({ ...x })), images: [...(opt.images || [])], allow: JSON.parse(JSON.stringify(opt.allow || {})), forces: JSON.parse(JSON.stringify(opt.forces || {})), sizePrices: { ...(opt.sizePrices || {}) }, types: [...(opt.types || [])], typePrices: JSON.parse(JSON.stringify(opt.typePrices || {})), typePrice: { ...(opt.typePrice || {}) } } : blank())
   for (const t of db.optionGroups.find((x) => x.key === 'type')?.options || []) if (!o.typePrices[t.id]) o.typePrices[t.id] = {}
   if (!o.forces) o.forces = {}
+  Object.assign(cashDraft, cashSettingsOf(db.shop))
   oError.value = ''
   oOpen.value = true
   if (isFlavor.value) o.priceType = o.priceType === 'size' && opt ? 'size' : 'fixed' // หัวข้อหลักแบบบวกเพิ่ม: ไม่มีค่า = คงที่
@@ -177,7 +191,9 @@ function toggleGroup(gid) {
 const sizeLimit = computed(() => db.optionGroups.filter((x) => x.key === 'size' || x.key === 'shape'))
 // รูปทรง: ตั้งได้เฉพาะขนาดที่เปิดให้ (ผลกระทบสองทาง เหมือนรูปแบบตกแต่ง)
 const sizeOnly = computed(() => db.optionGroups.filter((x) => x.key === 'size'))
-const allowGroups = computed(() => (isType.value ? limitGroups.value : isShape.value ? sizeOnly.value : sizeLimit.value))
+// ตัวเลือกทั่วไป: จำกัดได้ด้วยตัวเลือกย่อยของกลุ่มอื่นทั้งหมด (ไม่รวมกลุ่มของตัวเลือกนี้เอง)
+const otherGroups = computed(() => db.optionGroups.filter((x) => x.id !== group.value?.id && x.options?.length))
+const allowGroups = computed(() => (isType.value ? limitGroups.value : isShape.value ? sizeOnly.value : isStyle.value ? sizeLimit.value : otherGroups.value))
 const allowOn = (lg, oid) => !o.allow[lg.id] || o.allow[lg.id].includes(oid)
 function toggleAllow(lg, oid) {
   const cur = o.allow[lg.id] ? [...o.allow[lg.id]] : lg.options.map((x) => x.id)
@@ -196,11 +212,13 @@ async function saveO() {
   const data = { ...o }
   if (!isType.value) delete data.images
   if (!isStyle.value) delete data.groups
-  if (!isType.value && !isStyle.value && !isShape.value) delete data.allow
-  else {
+  {
     for (const lg of allowGroups.value) if (data.allow[lg.id] && !data.allow[lg.id].length) return (oError.value = `เลือก${lg.name}อย่างน้อย 1 อย่าง`)
   }
+  const conflict = allowConflict(db.optionGroups, group.value.id, data)
+  if (conflict) return (oError.value = conflict)
   if (!(await confirmDeactivate(group.value.options, o, o.name))) return
+  if (JSON.stringify(cashDraft.services) !== JSON.stringify(cashSettingsOf(db.shop).services)) saveShopSettings({ ...db.shop, cashService: JSON.parse(JSON.stringify(cashDraft)) })
   if (isStyle.value && o.id) {
     // รูปแบบตกแต่งที่มีอยู่แล้ว: บันทึกแล้วอยู่หน้าเดิมต่อ (ตั้งราคาหลายชุดได้ในรอบเดียว)
     applyStyleEdits(o.id)
@@ -389,6 +407,13 @@ async function saveO() {
             </div>
             <p class="mt-1 text-xs text-stone-400">{{ o.types.length ? `ใช้ได้เฉพาะ ${o.types.map(typeName).join(', ')}` : 'ไม่เลือก = ใช้ได้ทุกประเภท' }}</p>
           </div>
+          <div v-if="cashKinds.length && !isType">
+            <div class="label">บริการเกี่ยวกับเงินที่ใช้กับตัวเลือกนี้</div>
+            <div class="flex flex-wrap gap-2">
+              <button v-for="k in cashKinds" :key="k" type="button" class="chip" :class="cashOn(k) ? 'chip-on' : 'chip-off'" :aria-pressed="cashOn(k)" @click="toggleCash(k)">{{ CASH_LABEL[k] }}</button>
+            </div>
+            <p class="mt-1 text-xs text-stone-400">ถ้าบริการนั้นยังไม่จำกัด การเลือกที่นี่จะจำกัดให้เหลือเฉพาะตัวเลือกที่เลือกไว้ · ตั้งขอบเขตทั้งหมดได้ที่หน้าตั้งค่าร้าน</p>
+          </div>
           <div v-if="o.priceType === 'perPound'">
             <div class="label">ราคาต่อปอนด์ (บาท)</div>
             <MoneyInput v-model="o.pricePerPound" min="0" class="input h-10 w-32" placeholder="0" />
@@ -426,6 +451,15 @@ async function saveO() {
           </div>
         </template>
 
+        <div v-if="!isType && !isStyle && !isShape && otherGroups.length" class="space-y-3">
+          <div v-for="lg in otherGroups" :key="lg.id">
+            <div class="label">{{ lg.name }} ที่ใช้ร่วมกับตัวเลือกนี้ได้</div>
+            <div class="flex flex-wrap gap-2">
+              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
+            </div>
+          </div>
+          <p class="text-xs text-stone-400">ชิปที่ไม่ติดคือตัวเลือกที่ใช้ร่วมกับตัวเลือกนี้ไม่ได้ · ติดทุกชิปคือไม่จำกัด · การจำกัดมีผลทั้งสองทาง</p>
+        </div>
         <div v-if="isType">
           <div class="label">รูปเค้ก (แสดงที่หน้าร้าน)</div>
           <ImageUploader v-model="o.images" :max="6" />
