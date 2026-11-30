@@ -35,3 +35,13 @@ export function mirrorAllowUpdates(groups, ownGroupId, option) {
   }
   return { updates, error: '' }
 }
+
+// ตัวเลือกผู้สมัคร (candidate) ปิดการใช้ร่วมกับตัวเลือกของเจ้าของหรือไม่ · จำกัดกลุ่มของเจ้าของไว้แล้วและไม่รวมตัวเลือกนี้ = true
+// ใช้แสดงชิปที่ถูกปิดจากอีกฝั่งในหน้าตัวเลือก (ข้อมูลไม่เปลี่ยน) · ไม่มี ownOptionId (ตัวเลือกใหม่) = false
+export function excludedBy(groups, ownGroupId, ownOptionId, candidateGroupId, candidateOptionId) {
+  if (!ownOptionId) return false
+  const g = (groups || []).find((x) => x.id === candidateGroupId)
+  const c = (g?.options || []).find((y) => y.id === candidateOptionId)
+  const list = c?.allow?.[ownGroupId]
+  return Array.isArray(list) && !list.includes(ownOptionId)
+}

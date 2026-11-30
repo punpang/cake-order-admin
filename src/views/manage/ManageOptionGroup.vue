@@ -4,7 +4,7 @@ import { confirmDeactivate } from '../../lib/confirm'
 import { computed, reactive, ref } from 'vue'
 import { db, findGroup, saveGroup, saveOption, setOptionAllow, saveBundle, saveShopSettings, moveItem, moveItemTo } from '../../data/store'
 import { CASH_KINDS, CASH_LABEL, cashSettingsOf } from '../../lib/cashService'
-import { allowConflict, mirrorAllowUpdates } from '../../lib/optionAllow'
+import { allowConflict, mirrorAllowUpdates, excludedBy } from '../../lib/optionAllow'
 import { styleRowsOf, applyStyleRow, styleSuggestion } from '../../lib/bundleByOption'
 import { showToast } from '../../lib/toast'
 import { GROUP_TYPES, APPLIES_TO, MAIN_KEYS } from '../../lib/constants'
@@ -194,8 +194,10 @@ const sizeOnly = computed(() => db.optionGroups.filter((x) => x.key === 'size'))
 // ตัวเลือกทั่วไป: จำกัดได้ด้วยตัวเลือกย่อยของกลุ่มอื่นทั้งหมด (ไม่รวมกลุ่มของตัวเลือกนี้เอง)
 const otherGroups = computed(() => db.optionGroups.filter((x) => x.id !== group.value?.id && x.options?.length))
 const allowGroups = computed(() => (isType.value ? limitGroups.value : isShape.value ? sizeOnly.value : isStyle.value ? sizeLimit.value : otherGroups.value))
-const allowOn = (lg, oid) => !o.allow[lg.id] || o.allow[lg.id].includes(oid)
+const blockedBy = (lg, oid) => excludedBy(db.optionGroups, group.value?.id, o.id, lg.id, oid)
+const allowOn = (lg, oid) => (!o.allow[lg.id] || o.allow[lg.id].includes(oid)) && !blockedBy(lg, oid)
 function toggleAllow(lg, oid) {
+  if (blockedBy(lg, oid)) return
   const cur = o.allow[lg.id] ? [...o.allow[lg.id]] : lg.options.map((x) => x.id)
   const i = cur.indexOf(oid)
   if (i >= 0) cur.splice(i, 1)
@@ -460,7 +462,7 @@ async function saveO() {
           <div v-for="lg in otherGroups" :key="lg.id">
             <div class="label">{{ lg.name }} ที่ใช้ร่วมกับตัวเลือกนี้ได้</div>
             <div class="flex flex-wrap gap-2">
-              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
+              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" :disabled="blockedBy(lg, x.id)" :title="blockedBy(lg, x.id) ? 'ปิดจากฝั่ง' + (lg.options.find((y) => y.id === x.id)?.name || '') : null" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
             </div>
           </div>
           <p class="text-xs text-stone-400">ชิปที่ไม่ติดคือตัวเลือกที่ใช้ร่วมกับตัวเลือกนี้ไม่ได้ · ติดทุกชิปคือไม่จำกัด · การจำกัดมีผลทั้งสองทาง</p>
@@ -474,7 +476,7 @@ async function saveO() {
           <div v-for="lg in limitGroups" :key="lg.id">
             <div class="label">{{ lg.name }}ที่มีสำหรับประเภทนี้</div>
             <div class="flex flex-wrap gap-2">
-              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
+              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" :disabled="blockedBy(lg, x.id)" :title="blockedBy(lg, x.id) ? 'ปิดจากฝั่ง' + (lg.options.find((y) => y.id === x.id)?.name || '') : null" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
             </div>
           </div>
           <p class="text-xs text-stone-400">ที่ไม่เลือกจะไม่แสดงตอนสั่ง</p>
@@ -483,7 +485,7 @@ async function saveO() {
           <div v-for="lg in sizeLimit" :key="lg.id">
             <div class="label">{{ lg.name }}ที่แสดงเมื่อเลือกรูปแบบนี้</div>
             <div class="flex flex-wrap gap-2">
-              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" :aria-pressed="allowOn(lg, x.id)" :data-style-size="x.id" :data-style-allow="lg.key" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
+              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" :aria-pressed="allowOn(lg, x.id)" :data-style-size="x.id" :data-style-allow="lg.key" :disabled="blockedBy(lg, x.id)" :title="blockedBy(lg, x.id) ? 'ปิดจากฝั่ง' + (lg.options.find((y) => y.id === x.id)?.name || '') : null" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
             </div>
           </div>
           <p class="text-xs text-stone-400">ขนาด/รูปทรงที่ไม่เลือกจะซ่อนตอนสั่ง · ตั้งที่นี่ที่เดียว ใช้ได้ทั้งสองทาง (เลือกรูปแบบนี้ ซ่อนขนาดที่ไม่เข้ากัน / เลือกขนาดที่ไม่เข้ากัน ซ่อนรูปแบบนี้) · เลือกครบทุกตัว = ไม่จำกัด</p>
@@ -492,7 +494,7 @@ async function saveO() {
           <div v-for="lg in sizeOnly" :key="lg.id">
             <div class="label">{{ lg.name }}ที่แสดงเมื่อเลือกรูปทรงนี้</div>
             <div class="flex flex-wrap gap-2">
-              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" :aria-pressed="allowOn(lg, x.id)" :data-shape-size="x.id" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
+              <button v-for="x in lg.options.filter((y) => y.active !== false || allowOn(lg, y.id))" :key="x.id" type="button" class="chip" :class="allowOn(lg, x.id) ? 'chip-on' : 'chip-off'" :aria-pressed="allowOn(lg, x.id)" :data-shape-size="x.id" :disabled="blockedBy(lg, x.id)" :title="blockedBy(lg, x.id) ? 'ปิดจากฝั่ง' + (lg.options.find((y) => y.id === x.id)?.name || '') : null" @click="toggleAllow(lg, x.id)">{{ x.name }}</button>
             </div>
           </div>
           <p class="text-xs text-stone-400">ขนาดที่ไม่เลือกจะซ่อนตอนเลือกรูปทรงนี้ · ตั้งที่นี่ที่เดียว ใช้ได้ทั้งสองทาง · เลือกครบทุกตัว = ไม่จำกัด</p>
