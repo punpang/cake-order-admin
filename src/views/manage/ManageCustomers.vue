@@ -37,6 +37,17 @@ const list = computed(() => {
     .sort((a, b) => a.name.localeCompare(b.name, 'th'))
 })
 
+const groups = computed(() => {
+  const out = []
+  for (const c of list.value) {
+    const key = (c.name || '').trim().charAt(0).toUpperCase() || '#'
+    const last = out[out.length - 1]
+    if (last && last.key === key) last.items.push(c)
+    else out.push({ key, items: [c] })
+  }
+  return out
+})
+
 const initial = (n) => (n || '').replace(/^คุณ/, '').trim().charAt(0)
 
 const open = ref(false)
@@ -178,25 +189,26 @@ async function save() {
     <p v-else-if="customerScale.count >= CUSTOMER_WARN_AT && can('manage')" class="mb-3 rounded-xl bg-warning-50 p-3 text-sm text-warning-800">ลูกค้าในระบบ {{ customerScale.count.toLocaleString() }} ราย ใกล้เกณฑ์ที่ควรเปิด "โหลดข้อมูลลูกค้าเฉพาะที่ใช้" (ตั้งค่าร้าน) · ควรทดสอบกับข้อมูลจำนวนมากก่อนเปิด</p>
     <p v-if="!list.length" class="card py-10 text-center text-stone-500">ไม่พบลูกค้า</p>
 
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <button
-        v-for="c in list"
-        :key="c.id"
-        class="card flex items-start gap-3 text-left transition hover:border-brand-300 active:scale-[0.99]"
-        :class="c.active === false ? 'opacity-60' : ''"
-        @click="edit(c)"
-      >
-        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-50 font-semibold text-brand-700">{{ initial(c.name) }}</span>
-        <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-2">
-            <span class="truncate font-semibold text-stone-900">{{ c.name }}</span>
-            <span v-if="c.active === false" class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-500">ปิดใช้งาน</span>
-          </span>
-          <span class="block truncate text-sm text-stone-500"><template v-if="c.phone">{{ formatPhone(c.phone) }}</template><span v-else class="rounded bg-warning-50 px-1 text-xs text-warning-700">ไม่มีเบอร์</span></span>
-          <span v-if="c.note" class="block truncate text-sm text-stone-400">{{ c.note }}</span>
-        </span>
-        <span class="shrink-0 rounded-lg bg-stone-50 px-2 py-1 text-xs text-stone-500">{{ customerOrderCount(c.id) }} ออร์เดอร์</span>
-      </button>
+    <div v-else class="overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200">
+      <section v-for="g in groups" :key="g.key" :aria-label="`ลูกค้าอักษร ${g.key}`">
+        <h2 class="border-b border-stone-200 bg-stone-50 px-4 py-1.5 text-xs font-semibold text-stone-500">{{ g.key }}</h2>
+        <ul class="divide-y divide-stone-100">
+          <li v-for="c in g.items" :key="c.id">
+            <button type="button" class="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-stone-50 active:bg-stone-100" :class="c.active === false ? 'opacity-60' : ''" @click="edit(c)">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 font-semibold text-brand-700">{{ initial(c.name) }}</span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-2">
+                  <span class="truncate font-semibold text-stone-900">{{ c.name }}</span>
+                  <span v-if="c.active === false" class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-500">ปิดใช้งาน</span>
+                </span>
+                <span class="block truncate text-sm text-stone-500"><template v-if="c.phone">{{ formatPhone(c.phone) }}</template><span v-else class="rounded bg-warning-50 px-1 text-xs text-warning-700">ไม่มีเบอร์</span></span>
+                <span v-if="c.note" class="block truncate text-xs text-stone-400">{{ c.note }}</span>
+              </span>
+              <span class="shrink-0 text-xs tabular-nums text-stone-500">{{ customerOrderCount(c.id) }} ออร์เดอร์</span>
+            </button>
+          </li>
+        </ul>
+      </section>
     </div>
     <!-- โหมดโหลดเฉพาะที่ใช้: ดึงลูกค้าทีละหน้าจากเซิร์ฟเวอร์ (เรียงตามชื่อ) -->
     <div v-if="customerScale.lazy && !pageDone" class="mt-4 text-center">
@@ -205,23 +217,17 @@ async function save() {
     </div>
 
     <AppModal v-if="open" :title="form.id ? 'แก้ไขลูกค้า' : 'เพิ่มลูกค้า'" wider @close="open = false">
-      <div class="space-y-4 dlg-cols">
-        <div><label class="label">ชื่อ <span class="text-danger-700">*</span></label><input v-model="form.name" class="input" /></div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div><label class="label">เบอร์โทร <span class="text-danger-700">*</span></label><PhoneInput v-model="form.phone" /></div>
+      <div class="space-y-5 dlg-cols">
+        <div v-if="history" class="grid grid-cols-3 gap-2 text-sm" aria-label="สรุปลูกค้า">
+          <div class="rounded-xl bg-stone-50 p-2.5"><div class="text-xs text-stone-500">ยอดซื้อรวม</div><div class="font-semibold text-stone-900">{{ money(history.spent) }}</div></div>
+          <div class="rounded-xl bg-stone-50 p-2.5"><div class="text-xs text-stone-500">ออร์เดอร์</div><div class="font-semibold text-stone-900">{{ history.orders.length }}</div></div>
+          <div class="rounded-xl bg-stone-50 p-2.5"><div class="text-xs text-stone-500">คะแนนคงเหลือ</div><div class="font-semibold text-stone-900" aria-label="คะแนนคงเหลือ">{{ balance }}</div></div>
         </div>
-        <div><label class="label">หมายเหตุ</label><textarea v-model="form.note" rows="2" class="input" /></div>
-        <details class="rounded-2xl border border-stone-200 p-3" :open="!!form.tax.taxId">
-          <summary class="cursor-pointer py-2 text-sm font-semibold text-stone-800">ข้อมูลออกใบกำกับภาษี (ไม่บังคับ)</summary>
-          <div class="mt-3 space-y-3">
-            <div><label class="label">ชื่อตามใบกำกับ</label><input v-model="form.tax.name" class="input" maxlength="120" aria-label="ชื่อตามใบกำกับ" /></div>
-            <div class="grid grid-cols-3 gap-3">
-              <div class="col-span-2"><label class="label">เลขประจำตัวผู้เสียภาษี</label><input v-model="form.tax.taxId" inputmode="numeric" maxlength="13" class="input" aria-label="เลขผู้เสียภาษีลูกค้า" /></div>
-              <div><label class="label">สาขา</label><input v-model="form.tax.branch" inputmode="numeric" maxlength="5" class="input" aria-label="สาขาลูกค้า" /></div>
-            </div>
-            <div><label class="label">ที่อยู่ตามใบกำกับ</label><TaxAddressField v-model="form.tax.address" label="ที่อยู่ใบกำกับลูกค้า" :suggestions="addressChoices(places)" /></div>
-          </div>
-        </details>
+        <div class="space-y-4">
+          <div><label class="label">ชื่อ <span class="text-danger-700">*</span></label><input v-model="form.name" class="input" /></div>
+          <div><label class="label">เบอร์โทร <span class="text-danger-700">*</span></label><PhoneInput v-model="form.phone" /></div>
+          <div><label class="label">หมายเหตุ</label><textarea v-model="form.note" rows="2" class="input" /></div>
+        </div>
         <div>
           <div class="label">ช่องทางแจ้งเตือน</div>
           <div class="flex flex-wrap gap-1.5 text-xs">
@@ -230,39 +236,13 @@ async function save() {
           </div>
           <p class="mt-1 text-xs text-stone-400">ผูก Facebook ได้ในหน้าแชท (เมื่อลูกค้าทักมาทาง Facebook)</p>
         </div>
-        <div v-if="form.id && form.phone && can('manage')" class="rounded-xl border border-stone-200/70 p-3">
-          <div class="text-sm font-semibold text-stone-800">PIN สำหรับเข้าบัญชีลูกค้า</div>
-          <p class="mt-1 text-xs text-stone-500">ตั้งหรือเปลี่ยน PIN ให้ลูกค้า (ถ้ายังไม่มีบัญชี ระบบจะสร้างให้) · ลูกค้าจะถูกออกจากระบบทุกเครื่อง</p>
-          <div class="mt-2 flex gap-2">
-            <input v-model="pinNew" inputmode="numeric" maxlength="6" class="input" placeholder="PIN ใหม่ 6 หลัก" aria-label="PIN ใหม่ของลูกค้า" />
-            <button type="button" class="btn-soft h-11 shrink-0" :disabled="pinBusy" @click="resetCustomerPin">{{ pinBusy ? 'กำลังตั้ง…' : 'ตั้ง PIN' }}</button>
-          </div>
-          <p v-if="pinMsg" class="mt-2 text-sm" :class="pinMsg === 'ตั้ง PIN ใหม่แล้ว' ? 'text-success-700' : 'text-danger-700'" role="status">{{ pinMsg }}</p>
-        </div>
-        <div v-if="form.id && live" class="rounded-xl border border-stone-200/70 p-3">
-          <div class="flex items-center justify-between gap-2">
-            <div><div class="text-xs text-stone-500">คะแนนคงเหลือ</div><div class="text-xl font-semibold text-stone-900" aria-label="คะแนนคงเหลือ">{{ balance }}</div></div>
-            <div class="flex flex-wrap justify-end gap-2">
-              <button v-if="can('adjustPoints') && balance > 0" type="button" class="btn-soft h-9" @click="convertPoints">แปลงเป็นคูปอง</button>
-              <button v-if="can('adjustPoints')" type="button" class="btn-soft h-9" @click="openAdj">ปรับคะแนน</button>
-            </div>
-          </div>
-          <p v-if="conv.error" class="mt-2 text-sm text-danger-700" role="alert">{{ conv.error }}</p>
-          <p v-if="conv.msg" class="mt-2 text-sm text-success-700" role="status">{{ conv.msg }}</p>
-          <ul v-if="ledger.length" class="mt-2 divide-y divide-stone-100 text-xs">
-            <li v-for="e in ledger" :key="e.id" class="flex items-start justify-between gap-2 py-1.5">
-              <span class="min-w-0 break-words text-stone-600">{{ e.reason }}<span v-if="e.adjust" class="ml-1 rounded-full bg-warning-50 px-1.5 text-xs text-warning-700">ปรับเอง · {{ e.by === 'admin' ? 'แอดมิน' : e.by }}</span><span class="block text-stone-400">{{ dateTime(e.at) }}</span></span>
-              <b class="shrink-0" :class="e.delta > 0 ? 'text-success-700' : 'text-danger-700'">{{ e.delta > 0 ? '+' : '' }}{{ e.delta }}</b>
-            </li>
-          </ul>
-        </div>
         <div v-if="form.id">
           <div class="mb-1.5 flex items-center justify-between"><div class="label mb-0">สถานที่จัดส่งที่จำไว้ <span class="font-normal text-stone-400">({{ places.length }}/10)</span></div><button type="button" class="text-sm text-brand-700 underline" @click="editPlace(null)">+ เพิ่ม</button></div>
           <p v-if="!places.length" class="rounded-xl bg-stone-50 p-3 text-center text-sm text-stone-500">ยังไม่มี · ระบบจำให้อัตโนมัติเมื่อสร้างออร์เดอร์จัดส่ง</p>
           <ul v-else class="divide-y divide-stone-100 rounded-xl border border-stone-200/70">
             <li v-for="(p, i) in places" :key="p.id" class="flex items-start gap-2 px-3 py-2 text-sm">
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium text-stone-900">{{ p.name || p.address }}<span v-if="i === 0" class="ml-1.5 rounded-full bg-brand-50 px-1.5 text-xs text-brand-700">ล่าสุด</span></span>
+                <span class="flex min-w-0 items-center gap-1.5 font-medium text-stone-900"><span class="truncate">{{ p.name || p.address }}</span><span v-if="i === 0" class="shrink-0 rounded-full bg-brand-50 px-1.5 text-xs text-brand-700">ล่าสุด</span></span>
                 <span v-if="p.name" class="block truncate text-xs text-stone-500">{{ p.address }}</span>
                 <span class="block text-xs text-stone-400">ใช้ {{ p.uses }} ครั้ง<template v-if="p.distanceKm != null"> · {{ p.distanceKm }} กม.</template></span>
               </span>
@@ -277,13 +257,48 @@ async function save() {
           <p class="mb-2 text-xs text-stone-500">ตามเดิม = ใช้ค่าของระบบ · ออร์เดอร์ที่ตั้งเองจะเหนือกว่าค่านี้</p>
           <NotifyChannelPicker :model="form.notifyChannels" :customer="form" @set="(ch, v) => setCustomerNotifyChannel(form, ch, v)" />
         </div>
-        <AppSwitch v-model="form.promoOptIn" label="รับข่าวโปร / อวยพรวันเกิด" />
-        <AppSwitch v-model="form.active" label="ใช้งาน" />
-        <div v-if="history" class="space-y-3 border-t border-stone-100 pt-4">
-          <div class="grid grid-cols-2 gap-2 text-sm">
-            <div class="rounded-xl bg-stone-50 p-2.5"><div class="text-xs text-stone-500">ยอดซื้อรวม</div><div class="font-semibold text-stone-900">{{ money(history.spent) }}</div></div>
-            <div class="rounded-xl bg-stone-50 p-2.5"><div class="text-xs text-stone-500">ออร์เดอร์</div><div class="font-semibold text-stone-900">{{ history.orders.length }}</div></div>
+        <div v-if="form.id && live" class="rounded-xl border border-stone-200/70 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-sm font-semibold text-stone-800">คะแนน</div>
+            <div class="flex flex-wrap justify-end gap-2">
+              <button v-if="can('adjustPoints') && balance > 0" type="button" class="btn-soft h-10" @click="convertPoints">แปลงเป็นคูปอง</button>
+              <button v-if="can('adjustPoints')" type="button" class="btn-soft h-10" @click="openAdj">ปรับคะแนน</button>
+            </div>
           </div>
+          <p v-if="conv.error" class="mt-2 text-sm text-danger-700" role="alert">{{ conv.error }}</p>
+          <p v-if="conv.msg" class="mt-2 text-sm text-success-700" role="status">{{ conv.msg }}</p>
+          <ul v-if="ledger.length" class="mt-2 divide-y divide-stone-100 text-xs">
+            <li v-for="e in ledger" :key="e.id" class="flex items-start justify-between gap-2 py-1.5">
+              <span class="min-w-0 break-words text-stone-600">{{ e.reason }}<span v-if="e.adjust" class="ml-1 rounded-full bg-warning-50 px-1.5 text-xs text-warning-700">ปรับเอง · {{ e.by === 'admin' ? 'แอดมิน' : e.by }}</span><span class="block text-stone-400">{{ dateTime(e.at) }}</span></span>
+              <b class="shrink-0" :class="e.delta > 0 ? 'text-success-700' : 'text-danger-700'">{{ e.delta > 0 ? '+' : '' }}{{ e.delta }}</b>
+            </li>
+          </ul>
+        </div>
+        <div v-if="form.id && form.phone && can('manage')" class="rounded-xl border border-stone-200/70 p-3">
+          <div class="text-sm font-semibold text-stone-800">PIN สำหรับเข้าบัญชีลูกค้า</div>
+          <p class="mt-1 text-xs text-stone-500">ตั้งหรือเปลี่ยน PIN ให้ลูกค้า (ถ้ายังไม่มีบัญชี ระบบจะสร้างให้) · ลูกค้าจะถูกออกจากระบบทุกเครื่อง</p>
+          <div class="mt-2 flex gap-2">
+            <input v-model="pinNew" inputmode="numeric" maxlength="6" class="input" placeholder="PIN ใหม่ 6 หลัก" aria-label="PIN ใหม่ของลูกค้า" />
+            <button type="button" class="btn-soft h-11 shrink-0" :disabled="pinBusy" @click="resetCustomerPin">{{ pinBusy ? 'กำลังตั้ง…' : 'ตั้ง PIN' }}</button>
+          </div>
+          <p v-if="pinMsg" class="mt-2 text-sm" :class="pinMsg === 'ตั้ง PIN ใหม่แล้ว' ? 'text-success-700' : 'text-danger-700'" role="status">{{ pinMsg }}</p>
+        </div>
+        <div class="space-y-3">
+          <AppSwitch v-model="form.promoOptIn" label="รับข่าวโปร / อวยพรวันเกิด" />
+          <AppSwitch v-model="form.active" label="ใช้งาน" />
+        </div>
+        <details class="rounded-2xl border border-stone-200 p-3" :open="!!form.tax.taxId">
+          <summary class="cursor-pointer py-2 text-sm font-semibold text-stone-800">ข้อมูลออกใบกำกับภาษี (ไม่บังคับ)</summary>
+          <div class="mt-3 space-y-3">
+            <div><label class="label">ชื่อตามใบกำกับ</label><input v-model="form.tax.name" class="input" maxlength="120" aria-label="ชื่อตามใบกำกับ" /></div>
+            <div class="grid grid-cols-3 gap-3">
+              <div class="col-span-2"><label class="label">เลขประจำตัวผู้เสียภาษี</label><input v-model="form.tax.taxId" inputmode="numeric" maxlength="13" class="input" aria-label="เลขผู้เสียภาษีลูกค้า" /></div>
+              <div><label class="label">สาขา</label><input v-model="form.tax.branch" inputmode="numeric" maxlength="5" class="input" aria-label="สาขาลูกค้า" /></div>
+            </div>
+            <div><label class="label">ที่อยู่ตามใบกำกับ</label><TaxAddressField v-model="form.tax.address" label="ที่อยู่ใบกำกับลูกค้า" :suggestions="addressChoices(places)" /></div>
+          </div>
+        </details>
+        <div v-if="history" class="space-y-3 border-t border-stone-100 pt-4">
           <div v-if="history.birthdays.length">
             <div class="label">วันเกิดที่เคยสั่ง</div>
             <div class="flex flex-wrap gap-2">
@@ -294,7 +309,7 @@ async function save() {
             <div class="label">ประวัติออร์เดอร์</div>
             <p v-if="!history.orders.length" class="rounded-xl bg-stone-50 p-3 text-center text-sm text-stone-500">ยังไม่มีออร์เดอร์</p>
             <div v-else class="divide-y divide-stone-100 rounded-xl border border-stone-200/70">
-              <RouterLink v-for="r in history.orders" :key="r.o.id" :to="`/admin/orders/${r.o.id}`" class="flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-stone-50">
+              <RouterLink v-for="r in history.orders" :key="r.o.id" :to="`/admin/orders/${r.o.id}`" class="flex min-h-11 items-center gap-3 px-3 py-2.5 text-sm hover:bg-stone-50">
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-medium text-stone-900">{{ orderNo(r.o.code) }} · {{ r.o.items[0]?.name }}<template v-if="r.o.items.length > 1"> +{{ r.o.items.length - 1 }}</template></span>
                   <span class="block text-xs text-stone-500">{{ dateTime(r.o.pickupAt) }} · {{ STATUS[r.o.status].label }}</span>
