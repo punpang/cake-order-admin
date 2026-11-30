@@ -61,37 +61,39 @@ const todo = computed(() => items.value.filter((x) => x.badge))
       <input v-model="q" type="search" class="input bg-white pl-10" placeholder="ค้นหาการตั้งค่า เช่น พร้อมเพย์ บอท สิทธิ์" />
     </label>
 
-    <section v-if="todo.length && !q.trim()" class="mb-5 rounded-2xl border border-warning-200 bg-warning-50 p-3" aria-label="งานที่รอตรวจ">
-      <h2 class="mb-2 flex items-center gap-1.5 text-sm font-semibold text-warning-800"><AppIcon name="alert" :size="16" /> รอให้ตรวจ</h2>
-      <div class="flex flex-wrap gap-2">
-        <RouterLink v-for="it in todo" :key="it.to" :to="it.to" class="inline-flex min-h-9 items-center gap-2 rounded-full bg-white px-3 text-sm font-medium text-stone-800 shadow-sm ring-1 ring-warning-200 hover:bg-warning-100">
-          {{ it.title }} <span class="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{{ it.badge }}</span>
-        </RouterLink>
-      </div>
+    <section v-if="todo.length && !q.trim()" class="mb-6 rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-100" aria-label="งานที่รอตรวจ">
+      <h2 class="mb-3 text-sm font-semibold text-brand-800">รอให้ตรวจ</h2>
+      <ul class="grid gap-2 sm:grid-cols-2">
+        <li v-for="it in todo" :key="it.to">
+          <RouterLink :to="it.to" class="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-white px-3 py-2 text-sm font-medium text-stone-900 hover:bg-brand-100">
+            <span>{{ it.title }}</span>
+            <span class="rounded-full bg-brand-600 px-2 text-xs font-semibold tabular-nums text-white">{{ it.badge }}</span>
+          </RouterLink>
+        </li>
+      </ul>
     </section>
 
     <p v-if="!groups.length" class="card py-10 text-center text-sm text-stone-500">ไม่พบการตั้งค่าที่ตรงกับ "{{ q }}"</p>
 
-    <section v-for="g in groups" :key="g.key" class="mb-6" :aria-labelledby="`sg-${g.key}`">
-      <h2 :id="`sg-${g.key}`" class="mb-2 px-1 text-sm font-semibold text-stone-500">{{ g.title }}</h2>
-      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        <RouterLink
-          v-for="it in g.items"
-          :key="it.to"
-          :to="it.to"
-          class="card flex items-center gap-3 py-3 transition hover:border-brand-200 hover:shadow-md active:scale-[0.99]"
-        >
-          <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" :class="g.tone"><AppIcon :name="it.icon" :size="22" /></span>
-          <span class="min-w-0 flex-1">
-            <span class="flex items-center gap-2">
-              <span class="font-display text-stone-900">{{ it.title }}</span>
-              <span v-if="it.badge" class="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white" :aria-label="`รอตรวจ ${it.badge} รายการ`">{{ it.badge }}</span>
-            </span>
-            <span class="line-clamp-2 block text-sm text-stone-600">{{ it.desc }}</span>
-          </span>
-          <AppIcon name="next" class="shrink-0 text-stone-500" />
-        </RouterLink>
-      </div>
-    </section>
+    <div v-else class="gap-6 lg:columns-2">
+      <section v-for="g in groups" :key="g.key" class="mb-6 break-inside-avoid" :aria-labelledby="`sg-${g.key}`">
+        <h2 :id="`sg-${g.key}`" class="mb-2 px-1 text-sm font-semibold text-stone-500">{{ g.title }}</h2>
+        <ul class="divide-y divide-stone-200 overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200">
+          <li v-for="it in g.items" :key="it.to">
+            <RouterLink :to="it.to" class="flex min-h-14 items-center gap-3 px-3 py-2.5 hover:bg-stone-50 active:bg-stone-100">
+              <AppIcon :name="it.icon" :size="20" class="shrink-0 text-stone-500" />
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-2">
+                  <span class="font-display text-stone-900">{{ it.title }}</span>
+                  <span v-if="it.badge" class="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white" :aria-label="`รอตรวจ ${it.badge} รายการ`">{{ it.badge }}</span>
+                </span>
+                <span class="line-clamp-2 block text-sm text-stone-500">{{ it.desc }}</span>
+              </span>
+              <AppIcon name="next" class="shrink-0 text-stone-400" />
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+    </div>
   </ManageShell>
 </template>
