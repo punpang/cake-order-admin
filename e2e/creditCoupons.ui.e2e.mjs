@@ -51,7 +51,7 @@ t('พนักงานขายเปิดแก้ลูกค้าได�
     assert.ok(cust && !cust.error, `เตรียมลูกค้าไม่ได้: ${cust?.error || 'ไม่มีลูกค้า'}`)
 
     // ตัวควบคุม: ในฐานะแอดมิน ปุ่มแปลงคะแนนต้องแสดง
-    await page.locator('button.card').filter({ hasText: cust.name }).first().click()
+    await page.locator('section[aria-label^="ลูกค้าอักษร"] button').filter({ hasText: cust.name }).first().click()
     await page.getByText('คะแนนคงเหลือ', { exact: true }).waitFor({ state: 'visible' })
     await page.getByRole('button', { name: 'แปลงเป็นคูปอง', exact: true }).waitFor({ state: 'visible' })
 
