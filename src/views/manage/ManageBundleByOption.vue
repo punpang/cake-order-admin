@@ -19,6 +19,11 @@ const optionId = ref(null)
 const curGroup = computed(() => itemGroups.value.find((g) => g.id === groupId.value) || itemGroups.value[0] || null)
 const groupOptions = computed(() => (curGroup.value?.options || []).filter((o) => o.active !== false))
 const curOption = computed(() => groupOptions.value.find((o) => o.id === optionId.value) || groupOptions.value[0] || null)
+const q = ref('')
+const visibleOptions = computed(() => {
+  const s = q.value.trim()
+  return s ? groupOptions.value.filter((o) => o.name.includes(s)) : groupOptions.value
+})
 watch(curGroup, () => { optionId.value = null })
 
 // ตัวเลือกเค้กที่ใช้คำนวณราคาเต็ม (ประเภท + เนื้อ + ขนาด) ต่อชุด · ค่าเริ่มต้นคือตัวแรกที่ใช้ได้
@@ -156,8 +161,12 @@ function createNew() {
       <div class="flex flex-wrap gap-2" data-group-picker>
         <button v-for="g in itemGroups" :key="g.id" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="curGroup?.id === g.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-600'" @click="groupId = g.id">{{ g.name }}</button>
       </div>
-      <div class="flex flex-wrap gap-2" data-option-picker>
-        <button v-for="o in groupOptions" :key="o.id" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="curOption?.id === o.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-600'" @click="optionId = o.id">{{ o.name }}</button>
+      <div class="space-y-2">
+        <input v-model="q" type="search" class="input h-10 w-full" placeholder="ค้นหาตัวเลือก" aria-label="ค้นหาตัวเลือก" />
+        <div class="flex flex-wrap gap-2" data-option-picker>
+          <button v-for="o in visibleOptions" :key="o.id" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="curOption?.id === o.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-600'" @click="optionId = o.id">{{ o.name }}</button>
+          <p v-if="!visibleOptions.length" class="text-sm text-stone-500">ไม่พบตัวเลือกที่ค้นหา</p>
+        </div>
       </div>
 
       <section class="space-y-3" data-linked>
@@ -191,9 +200,15 @@ function createNew() {
               ราคาเต็ม {{ bahtText(cakePriceFor(r.b, db.optionGroups, cakeOf(r.b), activeLists).before) }} → หลังบันเดิ้ลนี้ {{ bahtText(cakePriceFor(r.b, db.optionGroups, cakeOf(r.b), activeLists).after) }}
             </p>
           </div>
-          <div v-for="row in r.rows" :key="cellKey(row.typeId, row.sizeId)" class="flex items-center justify-between gap-2 text-sm">
-            <span class="text-stone-600">{{ row.typeName ? `${row.typeName} · ` : '' }}{{ row.sizeName }} · ราคาปกติ {{ bahtText(row.regular) }} · หลังหักส่วนลด {{ bahtText(row.after) }}</span>
-            <input type="number" inputmode="numeric" min="0" class="input h-9 w-24 text-right" :value="edits[r.b.id]?.[cellKey(row.typeId, row.sizeId)] ?? (row.set ? row.after : row.regular)" :data-row="`${r.b.id}|${cellKey(row.typeId, row.sizeId)}`" :aria-label="`ราคาขาย ${r.b.name} ${row.typeName} ${row.sizeName}`" @input="setEdit(r.b.id, cellKey(row.typeId, row.sizeId), $event.target.value)" />
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-tiles>
+            <div v-for="row in r.rows" :key="cellKey(row.typeId, row.sizeId)" class="space-y-1.5 rounded-xl border border-stone-200 bg-white p-2.5">
+              <p class="text-xs text-stone-500">{{ row.typeName ? `${row.typeName} · ` : '' }}{{ row.sizeName }}</p>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-stone-500">ราคาปกติ {{ bahtText(row.regular) }}</span>
+                <input type="number" inputmode="numeric" min="0" class="input h-9 w-24 text-right" :value="edits[r.b.id]?.[cellKey(row.typeId, row.sizeId)] ?? (row.set ? row.after : row.regular)" :data-row="`${r.b.id}|${cellKey(row.typeId, row.sizeId)}`" :aria-label="`ราคาขาย ${r.b.name} ${row.typeName} ${row.sizeName}`" @input="setEdit(r.b.id, cellKey(row.typeId, row.sizeId), $event.target.value)" />
+              </div>
+              <p class="text-xs font-medium text-stone-700">หลังหักส่วนลด {{ bahtText(row.after) }}</p>
+            </div>
           </div>
         </div>
       </section>
@@ -211,9 +226,15 @@ function createNew() {
           </div>
         </div>
         <div v-if="draftItems.length >= 2" class="space-y-2">
-          <div v-for="row in draftRows" :key="cellKey(row.typeId, row.sizeId)" class="flex items-center justify-between gap-2 text-sm">
-            <span class="text-stone-600">{{ row.typeName ? `${row.typeName} · ` : '' }}{{ row.sizeName }} · ราคาปกติ {{ bahtText(row.regular) }} · หลังหักส่วนลด {{ bahtText(row.after) }}</span>
-            <input type="number" inputmode="numeric" min="0" class="input h-9 w-24 text-right" :value="newDiscount[cellKey(row.typeId, row.sizeId)] ?? row.regular" :aria-label="`ราคาขายชุดใหม่ ${row.typeName} ${row.sizeName}`" @input="newDiscount = { ...newDiscount, [cellKey(row.typeId, row.sizeId)]: $event.target.value }" />
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-tiles>
+            <div v-for="row in draftRows" :key="cellKey(row.typeId, row.sizeId)" class="space-y-1.5 rounded-xl border border-stone-200 bg-white p-2.5">
+              <p class="text-xs text-stone-500">{{ row.typeName ? `${row.typeName} · ` : '' }}{{ row.sizeName }}</p>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs text-stone-500">ราคาปกติ {{ bahtText(row.regular) }}</span>
+                <input type="number" inputmode="numeric" min="0" class="input h-9 w-24 text-right" :value="newDiscount[cellKey(row.typeId, row.sizeId)] ?? row.regular" :aria-label="`ราคาขายชุดใหม่ ${row.typeName} ${row.sizeName}`" @input="newDiscount = { ...newDiscount, [cellKey(row.typeId, row.sizeId)]: $event.target.value }" />
+              </div>
+              <p class="text-xs font-medium text-stone-700">หลังหักส่วนลด {{ bahtText(row.after) }}</p>
+            </div>
           </div>
           <button type="button" class="btn-primary h-10 px-4 text-sm" data-create @click="createNew">สร้างชุด</button>
         </div>
