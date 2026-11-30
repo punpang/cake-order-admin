@@ -53,13 +53,15 @@ const parseKey = (k) => {
 // ชุดที่มีตัวเลือกนี้ พร้อมสถานะและแถวต่อประเภทและขนาด
 const linked = computed(() => {
   if (!curGroup.value || !curOption.value) return []
+  // ค่าเปอร์เซ็นต์ของชุดเพื่อนใช้ร่วมกันทั้งรอบนี้ (ไม่คำนวณซ้ำต่อชุด)
+  const pctCache = new Map()
   const x = { groupId: curGroup.value.id, optionId: curOption.value.id }
   return bundlesWithOption(db.bundles, x, sizes.value).map((b) => ({
     b,
     usage: usageOf(b, db.bundles, sizes.value),
     rows: discountRows(b, db.optionGroups, sizes.value, types.value),
     // ราคาแนะนำจากชุดที่ใกล้เคียง (ยังไม่บันทึก จนกว่าจะกดใช้และกดบันทึกเอง)
-    suggest: similarSuggest(b, { groups: db.optionGroups, sizes: sizes.value, bundles: db.bundles, types: applicableTypes(b, db.optionGroups, types.value), allTypeIds: types.value.filter((t) => t.active !== false).map((t) => t.id) }),
+    suggest: similarSuggest(b, { groups: db.optionGroups, sizes: sizes.value, bundles: db.bundles, types: applicableTypes(b, db.optionGroups, types.value), allTypes: types.value, allTypeIds: types.value.filter((t) => t.active !== false).map((t) => t.id), cache: pctCache }),
     // ชื่อตัวเลือกพร้อมชื่อกลุ่ม เช่น "ขอบบนเค้ก · คิทแคท" (ตัวเลือกที่ถูกลบแสดงข้อความแทน)
     items: (b.items || []).map((i) => [db.optionGroups.find((g) => g.id === i.groupId)?.name, findItemOption(db.optionGroups, i)?.name].filter(Boolean).join(' · ') || 'ตัวเลือกที่ถูกลบแล้ว'),
   }))
@@ -80,9 +82,12 @@ function adviceOf(s) {
 // เติมราคาขายแนะนำลงช่องทุกประเภทและขนาดของชุดนี้ (ยังไม่บันทึก)
 function useSuggest(r) {
   for (const row of r.rows) {
+    const key = cellKey(row.typeId, row.sizeId)
+    // ไม่เขียนทับช่องที่แอดมินพิมพ์ไว้แล้ว
+    if (edits.value[r.b.id]?.[key] !== undefined) continue
     const p = suggestedSales(row, r.suggest.pct)
     if (p == null) continue
-    setEdit(r.b.id, cellKey(row.typeId, row.sizeId), String(p))
+    setEdit(r.b.id, key, String(p))
   }
 }
 const pendingCount = computed(() => Object.values(edits.value).reduce((n, m) => n + Object.keys(m).length, 0))

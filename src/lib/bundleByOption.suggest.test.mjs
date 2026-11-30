@@ -93,6 +93,21 @@ t('ชุดย่อยลดสูงเกินจนชุดนี้ต�
   assert.equal(s.pct, 0)
 })
 
+t('ขอบเขตว่างเปล่า (ชุดย่อยสูงกว่าเพดานของชุดนี้) ไม่แนะนำราคา', () => {
+  // ตัวเลือก a = 50 บาท, c และ e = 1 บาท · เป้าหมาย [a,c,e] = 52 บาท
+  // ชุดย่อย [a,c] ลด 10 บาท (≈20%) ทำให้ชุดนี้ต้องลดมากกว่า 25% แต่เพดานของชุดย่อย [a] จำกัดไว้ที่ 20%
+  const g2 = [{ id: 'g', name: 'x', key: 'topping', active: true, options: ['a', 'c', 'e'].map((id) => ({ id, name: id, active: true, priceType: 'size', sizePrices: { s1: id === 'a' ? 50 : 1 } })) }]
+  const A2 = { groupId: 'g', optionId: 'a' }
+  const C2 = { groupId: 'g', optionId: 'c' }
+  const E2 = { groupId: 'g', optionId: 'e' }
+  const target = mk('t', [A2, C2, E2])
+  const pair = mk('pair', [A2, C2], 10)
+  const single = mk('single', [A2], 10)
+  const s = similarSuggest(target, { groups: g2, sizes, bundles: [target, pair, single], types: [], allTypes: [], allTypeIds: [] })
+  assert.equal(s.status, 'conflict')
+  assert.equal(s.pct, 0)
+})
+
 t('suggestedSales คิดราคาขายจากราคาปกติและเปอร์เซ็นต์ และข้ามช่องที่ไม่มีราคาปกติ', () => {
   assert.equal(suggestedSales({ regular: 100 }, 25), 75)
   assert.equal(suggestedSales({ regular: 0 }, 25), null)
