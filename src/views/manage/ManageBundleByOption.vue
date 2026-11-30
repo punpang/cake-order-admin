@@ -4,7 +4,7 @@ import { db, saveBundle, activeListsAt } from '../../data/store'
 import { showToast } from '../../lib/toast'
 import { checkBundle, findItemOption, findDuplicate, bahtText } from '../../lib/bundleEditor'
 import { MAIN_KEYS } from '../../lib/constants'
-import { bundlesWithOption, usageOf, discountRows, setDiscountAt, createBundleDraft, applicableTypes, cakePriceFor } from '../../lib/bundleByOption'
+import { bundlesWithOption, usageOf, discountRows, setDiscountAt, createBundleDraft, applicableTypes, cakePriceFor, similarSuggest, suggestedSales } from '../../lib/bundleByOption'
 import ManageShell from '../../components/ManageShell.vue'
 
 // เลือกตัวเลือกรองหนึ่งตัว แล้วเห็นทุกชุดที่มีตัวเลือกนั้น ว่าชุดไหนใช้ได้หรือถูกข้ามเมื่อไร และตั้งส่วนลดต่อประเภทและขนาด
@@ -58,6 +58,8 @@ const linked = computed(() => {
     b,
     usage: usageOf(b, db.bundles, sizes.value),
     rows: discountRows(b, db.optionGroups, sizes.value, types.value),
+    // ราคาแนะนำจากชุดที่ใกล้เคียง (ยังไม่บันทึก จนกว่าจะกดใช้และกดบันทึกเอง)
+    suggest: similarSuggest(b, { groups: db.optionGroups, sizes: sizes.value, bundles: db.bundles, types: applicableTypes(b, db.optionGroups, types.value), allTypeIds: types.value.filter((t) => t.active !== false).map((t) => t.id) }),
     // ชื่อตัวเลือกพร้อมชื่อกลุ่ม เช่น "ขอบบนเค้ก · คิทแคท" (ตัวเลือกที่ถูกลบแสดงข้อความแทน)
     items: (b.items || []).map((i) => [db.optionGroups.find((g) => g.id === i.groupId)?.name, findItemOption(db.optionGroups, i)?.name].filter(Boolean).join(' · ') || 'ตัวเลือกที่ถูกลบแล้ว'),
   }))
@@ -67,6 +69,21 @@ const linked = computed(() => {
 const edits = ref({})
 const setEdit = (bid, key, v) => {
   edits.value = { ...edits.value, [bid]: { ...(edits.value[bid] || {}), [key]: v } }
+}
+// ข้อความแนะนำของชุดหนึ่ง (สั้น อ่านทันที)
+function adviceOf(s) {
+  if (s.status === 'conflict' || s.status === 'noprice') return 'ยังแนะนำไม่ได้ ตรวจชุดที่เกี่ยวข้องก่อน'
+  if (s.status === 'fallback') return s.count ? `แนะนำ ${s.pct}% · ใช้เกณฑ์พื้นฐานเพราะชนชุดที่เกี่ยวข้อง` : `แนะนำ ${s.pct}% · ยังไม่มีชุดใกล้เคียง ใช้เกณฑ์พื้นฐาน`
+  const from = `จากชุดใกล้เคียง ${s.count} ชุด${s.same ? ' ที่มีตัวเลือกจำนวนเท่ากัน' : ''}`
+  return `แนะนำ ${s.pct}% ${from}${s.status === 'adjusted' ? ' · ปรับให้ไม่ชนชุดอื่น' : ''}`
+}
+// เติมราคาขายแนะนำลงช่องทุกประเภทและขนาดของชุดนี้ (ยังไม่บันทึก)
+function useSuggest(r) {
+  for (const row of r.rows) {
+    const p = suggestedSales(row, r.suggest.pct)
+    if (p == null) continue
+    setEdit(r.b.id, cellKey(row.typeId, row.sizeId), String(p))
+  }
 }
 const pendingCount = computed(() => Object.values(edits.value).reduce((n, m) => n + Object.keys(m).length, 0))
 const statusText = (u) => ({
@@ -199,6 +216,10 @@ function createNew() {
             <p class="text-sm text-stone-700" data-cake-price>
               ราคาเต็ม {{ bahtText(cakePriceFor(r.b, db.optionGroups, cakeOf(r.b), activeLists).before) }} → หลังบันเดิ้ลนี้ {{ bahtText(cakePriceFor(r.b, db.optionGroups, cakeOf(r.b), activeLists).after) }}
             </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 rounded-xl bg-info-50 p-2 text-xs text-info-800" :data-suggest="r.b.id">
+            <span class="min-w-0 flex-1">{{ adviceOf(r.suggest) }}</span>
+            <button type="button" class="btn-soft h-9 px-3 text-sm" data-use-suggest :disabled="r.suggest.status === 'conflict' || r.suggest.status === 'noprice'" @click="useSuggest(r)">ใช้ราคาแนะนำ</button>
           </div>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2" data-tiles>
             <div v-for="row in r.rows" :key="cellKey(row.typeId, row.sizeId)" class="space-y-1.5 rounded-xl border border-stone-200 bg-white p-2.5">
