@@ -298,3 +298,16 @@ export function discountFrom(src, scopeKey, sizes = []) {
   }
   return out
 }
+
+// รูปแบบตกแต่งใช้กับชุดนี้ได้ไหม: รูปแบบที่ไม่จำกัดหัวข้อ (groups ว่าง) ใช้ได้ทุกชุด · จำกัดหัวข้อ = ทุกตัวเลือกในชุดต้องอยู่ในหัวข้อที่เปิดไว้ (ตรงกับ usableWithStyle ในหน้าตั้งค่ารูปแบบ)
+export function styleUsableFor(style, b) {
+  const gs = style?.groups || []
+  return !gs.length || (b?.items || []).every((x) => gs.includes(x.groupId))
+}
+
+// หัวข้อของชุดที่รูปแบบนี้ยังไม่ได้เปิดไว้ (id ไม่ซ้ำ)
+export function styleMissingGroups(style, b) {
+  const gs = style?.groups || []
+  if (!gs.length) return []
+  return [...new Set((b?.items || []).map((x) => x.groupId))].filter((gid) => !gs.includes(gid))
+}
