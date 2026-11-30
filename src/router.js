@@ -71,7 +71,7 @@ const ManageFiles = () => import('./views/manage/ManageFiles.vue')
 const ManageBot = () => import('./views/manage/ManageBot.vue')
 const LineLink = () => import('./views/LineLink.vue')
 const ManageSms = () => import('./views/manage/ManageSms.vue')
-const ManeeTest = () => import('./views/ManeeTest.vue')
+const TungngernTest = () => import('./views/TungngernTest.vue')
 const CustomerDisplay = () => import('./views/CustomerDisplay.vue')
 
 // meta.store = หน้าร้าน/ระบบลูกค้า (ใช้ StoreLayout) · meta.focus = หน้าหลังบ้านที่มีแถบปุ่มของตัวเอง ซ่อนแถบเมนูล่างบนมือถือ
@@ -117,7 +117,8 @@ const router = createRouter({
     { path: '/admin/chat/:id', component: Chat, props: true, meta: { focus: true, perms: ['chat'], lock: true, data: ['chats'] } },
     { path: '/admin/pos', component: Pos, meta: { focus: true, lock: true, perms: ['pos'], data: ['shifts'] } },
     { path: '/admin/pos/bills', component: PosBills, meta: { focus: true, perms: ['pos'] } },
-    { path: '/admin/manee-test', component: ManeeTest, meta: { perms: ['pos'] } },
+    { path: '/admin/tungngern', component: TungngernTest, meta: { perms: ['pos'] } },
+    { path: '/admin/manee-test', redirect: '/admin/tungngern' },
     { path: '/admin/materials', component: Materials, meta: { perms: ['viewMaterials'] } },
     { path: '/admin/production', component: Production, meta: { perms: ['viewMaterials'] } },
     { path: '/admin/dashboard', component: () => import('./views/manage/ManageDashboard.vue'), meta: { perms: ['viewAllOrders'], data: ['chats', 'retailStats'] } },
