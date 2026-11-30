@@ -42,11 +42,30 @@ t('เลือกตัวเลือกแล้วเห็นชุดท�
     const price = page.locator('[data-cake-price]').first()
     assert.ok(/ราคาเต็ม .+ → หลังบันเดิ้ลนี้ .+/.test(await price.innerText()), 'ต้องแสดงราคาเค้กเต็มก่อนและหลังบันเดิ้ล')
   }
-  // หน้านี้ไม่มีการค้นหาและสวิตช์กรอง จึงต้องไม่แสดงแถบเครื่องมือที่กดไม่ได้
-  assert.equal(await page.getByPlaceholder('ค้นหา').count(), 0)
+  // ช่องค้นหาตัวเลือกต้องทำงานได้ และไม่มีสวิตช์กรองที่กดไม่ได้
+  assert.equal(await page.getByPlaceholder('ค้นหาตัวเลือก').count(), 1)
   assert.equal(await page.getByText('แสดงที่ปิดใช้งาน').count(), 0)
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   assert.ok(overflow <= 0, `หน้าล้นแนวนอน ${overflow}px`)
+  assert.deepEqual(errors, [])
+  await page.close()
+})
+
+t('ค้นหาตัวเลือกแล้วเหลือเฉพาะตัวที่ชื่อตรง', async () => {
+  const { page, errors } = await open({ width: 1280, height: 800 })
+  const expected = await page.evaluate(() => {
+    const S = window.__store
+    const g = S.db.optionGroups.find((x) => x.id === 'g_topping')
+    const names = g.options.filter((o) => o.active !== false).map((o) => o.name)
+    const part = names[0].slice(0, 2)
+    return { part, count: names.filter((n) => n.includes(part)).length }
+  })
+  await page.getByRole('button', { name: 'On top / ท็อปปิ้ง' }).click()
+  await page.getByPlaceholder('ค้นหาตัวเลือก').fill(expected.part)
+  assert.equal(await page.locator('[data-option-picker] button').count(), expected.count)
+  await page.getByPlaceholder('ค้นหาตัวเลือก').fill('ไม่มีคำนี้แน่นอน xyz')
+  assert.equal(await page.locator('[data-option-picker] button').count(), 0)
+  assert.equal(await page.getByText('ไม่พบตัวเลือกที่ค้นหา').count(), 1)
   assert.deepEqual(errors, [])
   await page.close()
 })
