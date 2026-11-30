@@ -49,6 +49,15 @@ t('การเพิ่มสินค้าและการชำระย�
   assert.match(tpl, /@click="openPay"/)
 })
 
+t('ปุ่มจำนวนและลบในตะกร้ามีขนาด 44px (h-11 w-11)', () => {
+  const start = tpl.indexOf('<span class="flex h-11 items-center rounded-xl border border-stone-200">')
+  assert.ok(start > 0, 'ต้องมีกล่องจำนวนในตะกร้าขนาด 44px')
+  const block = tpl.slice(start, start + 1400)
+  assert.match(block, /class="h-full w-11 text-stone-600" aria-label="ลด"/)
+  assert.match(block, /class="h-full w-11 text-stone-600" aria-label="เพิ่ม"/)
+  assert.match(block, /class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger/)
+})
+
 if (fail) {
   console.log(`✗ ไม่ผ่าน ${fail} รายการ`)
   process.exit(1)

@@ -1240,12 +1240,12 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
                 <span v-if="l.mods?.length" class="block truncate text-xs font-medium text-brand-700">{{ modsText(modsOf(l.mods)) }}</span>
                 <span class="block text-sm font-semibold tabular-nums text-stone-700">{{ money(linePrice(l)) }}</span>
               </button>
-              <span class="flex h-9 items-center rounded-xl border border-stone-200">
-                <button type="button" class="h-full w-9 text-stone-600" aria-label="ลด" @click="step(l, -1)"><AppIcon name="minus" :size="16" class="mx-auto" /></button>
+              <span class="flex h-11 items-center rounded-xl border border-stone-200">
+                <button type="button" class="h-full w-11 text-stone-600" aria-label="ลด" @click="step(l, -1)"><AppIcon name="minus" :size="16" class="mx-auto" /></button>
                 <span class="w-7 text-center text-sm font-semibold">{{ l.qty }}</span>
-                <button type="button" class="h-full w-9 text-stone-600" aria-label="เพิ่ม" @click="step(l, 1)"><AppIcon name="plus" :size="16" class="mx-auto" /></button>
+                <button type="button" class="h-full w-11 text-stone-600" aria-label="เพิ่ม" @click="step(l, 1)"><AppIcon name="plus" :size="16" class="mx-auto" /></button>
               </span>
-              <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-danger-700 hover:bg-danger-50" :aria-label="`ลบ ${itemOf(l)?.name}`" @click="removeLine(l)"><AppIcon name="trash" :size="17" /></button>
+              <button type="button" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger-700 hover:bg-danger-50" :aria-label="`ลบ ${itemOf(l)?.name}`" @click="removeLine(l)"><AppIcon name="trash" :size="17" /></button>
             </li>
           </ul>
 
