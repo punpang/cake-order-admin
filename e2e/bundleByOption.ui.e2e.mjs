@@ -68,6 +68,7 @@ t('ค้นหาตัวเลือกแล้วเหลือเฉพ�
   assert.equal(await page.getByText('ไม่พบตัวเลือกที่ค้นหา').count(), 1)
   // สลับกลุ่มแล้วคำค้นต้องถูกล้าง และรายการต้องกลับมาครบ
   const other = await page.evaluate(() => window.__store.db.optionGroups.find((g) => g.id === 'g_filling')?.name)
+  assert.ok(typeof other === 'string' && other.length > 0, 'ต้องมีกลุ่ม g_filling ในข้อมูลทดสอบ')
   await page.getByRole('button', { name: other, exact: true }).click()
   assert.equal(await page.getByPlaceholder('ค้นหาตัวเลือก').inputValue(), '')
   assert.ok(await page.locator('[data-option-picker] button').count() > 0)
@@ -191,8 +192,12 @@ t('ราคาแนะนำขึ้นทุกชุด และกดใ�
   assert.equal(await page.locator('[data-suggest]').count(), await page.locator('[data-bundle]').count(), 'ทุกชุดต้องมีบรรทัดราคาแนะนำ')
   const id = await page.locator('[data-suggest]:has([data-use-suggest]:not([disabled]))').first().getAttribute('data-suggest').catch(() => null)
   if (!id) { console.log("  (ไม่มีชุดที่กดใช้ได้ในข้อมูลทดสอบ จึงข้ามการกด)"); await page.close(); assert.deepEqual(errors, []); return }
+  // ช่องที่แอดมินพิมพ์ไว้แล้วต้องไม่ถูกเขียนทับ
+  const first = page.locator(`[data-row^="${id}|"]`).first()
+  await first.fill('0')
   const before = await page.evaluate(() => JSON.stringify(window.__store.db.bundles))
   await page.locator(`[data-suggest="${id}"] [data-use-suggest]`).click()
+  assert.equal(await first.inputValue(), '0', 'ช่องที่พิมพ์ไว้ต้องไม่ถูกเขียนทับ')
   const value = await page.locator(`[data-row^="${id}|"]`).first().inputValue()
   assert.ok(/^\d+$/.test(value), 'ช่องราคาขายต้องถูกเติมเป็นตัวเลข')
   const after = await page.evaluate(() => JSON.stringify(window.__store.db.bundles))

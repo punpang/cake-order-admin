@@ -169,7 +169,7 @@ const typeNames = computed(() => (props.typeId && typeG.value ? typeG.value.opti
 const reqRows = computed(() => sheetRows({ groups: groups.value, tiers: form.tiers, wholeSels: form.selections, allowFor, missing: missing.value, typeNames: typeNames.value }))
 const reqDone = computed(() => reqRows.value.filter((r) => r.done).length)
 // หัวข้อเสริมที่ยังขาดข้อบังคับ → เปิดส่วนเสริมไว้ให้เห็น
-const extrasNeedOpen = computed(() => showWhole.value.some((g) => g.required && g.key !== 'type' && empty(form.selections[g.id])))
+const extrasNeedOpen = computed(() => { const aW = allowFor(form.tiers[0]); return showWhole.value.some((g) => g.required && g.key !== 'type' && aW(g, null) && empty(form.selections[g.id])) })
 const styleIdOf = (t) => {
   const sg = groups.value.find((g) => g.key === 'style')
   return sg ? ([].concat((sg.perTier && t ? t.selections : form.selections)?.[sg.id] ?? [])[0] || null) : null
@@ -191,7 +191,7 @@ const scopesFor = (t) => ({ tier: { typeId: typeOptOf(t)?.id || null, styleId: s
     </div>
     <div v-show="open" id="cfg-body" class="space-y-3">
       <Teleport to="#cake-sheet-slot" defer :disabled="!desktop">
-      <div class="rounded-3xl border border-stone-200/70 bg-white p-3.5" aria-label="ใบสั่งทำ" data-order-sheet>
+      <div v-show="open" class="rounded-3xl border border-stone-200/70 bg-white p-3.5" aria-label="ใบสั่งทำ" data-order-sheet>
         <div class="mb-2 flex items-baseline justify-between gap-2">
           <span class="text-sm font-semibold text-stone-800">ใบสั่งทำ</span>
           <span class="text-xs text-stone-500" aria-live="polite">เลือกแล้ว {{ reqDone }}/{{ reqRows.length }} หัวข้อจำเป็น</span>
