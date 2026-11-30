@@ -7,7 +7,7 @@ import { confirmDeactivate } from '../../lib/confirm'
 import { showToast } from '../../lib/toast'
 import { qty } from '../../lib/format'
 import { MAIN_KEYS } from '../../lib/constants'
-import { autoBundleName, bahtText, checkBundle, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, validPct } from '../../lib/bundleEditor'
+import { autoBundleName, bahtText, checkBundle, effectiveDiscount, findItemOption, makeDraft, percentOf, regularTotal, stylePricingFrom, validPct } from '../../lib/bundleEditor'
 import { recommendPrice, subSuggestions } from '../../lib/bundleAdvice'
 import ManageShell from '../../components/ManageShell.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -208,6 +208,18 @@ function clearScope() {
 
 // ---------- 5 รูปแบบตกแต่ง (ไม่บังคับ) ----------
 const hasOwnStyle = computed(() => styles.value.some((st) => draft.styleMode[st.id] === 'own'))
+// คัดลอกโหมดและส่วนลดรูปแบบจากชุดอื่นมาที่ฟอร์ม · ยังไม่บันทึกจนกว่าจะกดบันทึกบันเดิ้ล
+const copyFrom = ref('')
+const copyCandidates = computed(() => db.bundles.filter((b) => b.id !== draft.id))
+function copyStylePrices() {
+  const src = db.bundles.find((b) => b.id === copyFrom.value)
+  if (!src) return
+  const r = stylePricingFrom(src, styles.value)
+  draft.styleMode = { ...draft.styleMode, ...r.styleMode }
+  draft.styleDiscount = { ...draft.styleDiscount, ...r.styleDiscount }
+  copyFrom.value = ''
+  showToast(`คัดลอกราคารูปแบบจาก "${src.name}" แล้ว · ยังไม่บันทึก`)
+}
 
 // ---------- บันทึก ----------
 function cancel() {
@@ -478,6 +490,13 @@ async function save() {
           <AppIcon name="next" :size="16" class="shrink-0 text-stone-400" />
         </summary>
         <p class="mt-2 text-sm text-stone-500">ปกติใช้ส่วนลดด้านบน · ถ้ารูปแบบนี้ต้องลดต่างออกไป ให้เลือก "ราคาของรูปแบบนี้" แล้วกรอกส่วนลดแยก (ช่องว่าง = ไม่ลดในขนาดนั้น)</p>
+        <div v-if="copyCandidates.length" class="mt-3 flex flex-wrap items-center gap-2" data-style-copy>
+          <select v-model="copyFrom" class="input h-10 min-w-0 flex-1 text-sm" aria-label="ชุดต้นทางที่จะคัดลอกราคารูปแบบ">
+            <option value="">คัดลอกราคารูปแบบจากชุด…</option>
+            <option v-for="b in copyCandidates" :key="b.id" :value="b.id">{{ b.name }}</option>
+          </select>
+          <button type="button" class="btn-soft h-10 shrink-0 px-3 text-sm" :disabled="!copyFrom" data-style-copy-btn @click="copyStylePrices">คัดลอก</button>
+        </div>
         <div class="mt-3 space-y-3">
           <div v-for="st in styles" :key="st.id" class="rounded-xl border border-stone-200 p-3">
             <div class="flex flex-wrap items-center gap-2">
