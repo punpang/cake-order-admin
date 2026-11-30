@@ -9,6 +9,7 @@ import AppIcon from './AppIcon.vue'
 const props = defineProps({
   groups: { type: Array, required: true },
   scopes: { type: Object, default: null }, // { tier:{typeId,sizeIds}, whole:{typeId,sizeIds} } ให้ป้ายใช้ขนาด/ประเภทตัวเดียวกับตัวคิดราคา
+  stats: { type: Object, default: null }, // สถิติเค้กสาธารณะ { ranks, pairs } จาก publicStats.cakeStats · ไม่มี = ไม่แสดงป้ายขายดี/คู่
   allGroups: { type: Array, default: null }, // ทุกหัวข้อ (บันเดิ้ลข้ามหัวข้อ/ข้ามส่วนต้องรู้จักกลุ่มของอีกฝั่ง)
   errors: { type: Object, default: () => ({}) },
   active: { type: Array, default: () => [] }, // แบบราคาพิเศษที่ใช้งาน
@@ -90,6 +91,13 @@ const badgeOf = (g, o) => (showsTagBadge(tagOf(g, o)) ? tagOf(g, o) : null)
 // ป้าย: ยังไม่ได้ลดจริง (ต้องเลือกเพิ่ม) = สีส้ม "เลือกเพิ่ม → -x฿" · ชุดครบแทนชุดเดิมที่ลดเท่ากัน = "เลือกเพิ่ม → ครบชุดรวม x฿" (ไม่ได้ลดเพิ่ม) · ได้ลดแล้ว = สีเขียวทึบ "✓ ลดแล้ว -x฿" · ตัวที่เลือกไว้แล้วแต่ยังไม่ครบชุดไม่ติดป้าย
 const tagText = (t) =>
   t.state === 'done' ? `✓ ลดแล้ว -${num(t.amount)}฿` : t.setTotal != null ? `เลือกเพิ่ม → ครบชุดรวม ${num(t.setTotal)}฿` : `เลือกเพิ่ม → -${num(t.amount)}฿`
+// ขายดี #1–3 ของหัวข้อ และตัวเลือกที่มักสั่งคู่กัน (ข้อมูลรวมจากหน้าร้านสาธารณะ)
+const rankOf = (g, o) => props.stats?.ranks?.[g.id]?.[o.id] || null
+const pairOf = (g, o) => props.stats?.pairs?.[`${g.id}:${o.id}`] || null
+const pairName = (p) => {
+  const og = (props.allGroups || props.groups).find((x) => x.id === p.g)
+  return og?.options?.find((x) => x.id === p.o)?.name || ''
+}
 const isLocked = (g, o) => !!props.locked?.has(`${g.id}:${o.id}`)
 const isOn = (g, o) =>
   g.type === 'multi' ? (selections.value[g.id] || []).includes(o.id) : hasPick(selections.value, g.id, o.id)
@@ -123,7 +131,7 @@ const isOn = (g, o) =>
           :key="o.id"
           type="button"
           class="relative inline-flex max-w-full gap-1.5 rounded-xl border text-left transition active:scale-[0.98]"
-          :class="[compact ? 'min-h-9 px-2.5 py-1 text-[0.8125rem]' : 'min-h-11 px-3 py-2 text-sm', isOn(g, o) ? 'border-brand-500 bg-brand-50 text-brand-800 ring-1 ring-brand-500' : (badgeOf(g, o)?.state === 'partner' ? 'border-warning-700 bg-warning-50 text-stone-800 ring-2 ring-warning-200 motion-safe:animate-pulse' : (badgeOf(g, o) ? 'border-dashed border-warning-700 bg-warning-50/40 text-stone-800' : 'border-stone-200 bg-white text-stone-700 hover:border-brand-300')), tagOf(g, o) ? 'flex-col items-start' : 'items-center']"
+          :class="[compact ? 'min-h-9 px-2.5 py-1 text-[0.8125rem]' : 'min-h-11 px-3 py-2 text-sm', isOn(g, o) ? 'border-brand-500 bg-brand-50 text-brand-800 ring-1 ring-brand-500' : (badgeOf(g, o)?.state === 'partner' ? 'border-warning-700 bg-warning-50 text-stone-800 ring-2 ring-warning-200 motion-safe:animate-pulse' : (badgeOf(g, o) ? 'border-dashed border-warning-700 bg-warning-50/40 text-stone-800' : 'border-stone-200 bg-white text-stone-700 hover:border-brand-300')), tagOf(g, o) || pairOf(g, o) ? 'flex-col items-start' : 'items-center']"
           :title="tagOf(g, o) ? `${tagOf(g, o).single ? 'ลดเพิ่ม' : 'บันเดิ้ล'}: ${tagOf(g, o).names.join(', ')}` : null"
           :data-bundle-tag="tagOf(g, o)?.state || null"
           :disabled="isLocked(g, o)"
@@ -131,6 +139,7 @@ const isOn = (g, o) =>
           :data-locked="isLocked(g, o) || null"
           @click="g.type === 'multi' ? toggle(g.id, o.id) : pick(g.id, o.id, g.required)"
         >
+          <span v-if="rankOf(g, o) && !badgeOf(g, o)" class="pointer-events-none absolute -top-2 left-2 rounded-full bg-brand-600 px-2 py-0.5 text-xs leading-tight font-bold whitespace-nowrap text-white shadow-sm" data-rank>ขายดี #{{ rankOf(g, o) }}</span>
           <span v-if="badgeOf(g, o)" class="pointer-events-none max-w-full rounded-full px-2 py-0.5 text-xs leading-tight font-bold shadow-sm" :class="badgeOf(g, o).state === 'done' ? 'bg-success-700 text-white' : 'bg-warning-700 text-white'">{{ tagText(badgeOf(g, o)) }}</span>
           <span class="inline-flex min-w-0 items-center gap-1.5">
             <AppIcon v-if="isOn(g, o)" name="check" :size="14" class="text-brand-600" />
@@ -139,6 +148,7 @@ const isOn = (g, o) =>
             <span v-if="priceText(g, o)" class="text-xs whitespace-nowrap" :class="regularText(g, o) ? 'font-medium text-danger-700' : 'text-stone-500'">{{ priceText(g, o) }}</span>
             <span v-if="isLocked(g, o)" class="rounded-full bg-brand-600 px-1.5 py-0.5 text-xs font-bold text-white">บังคับ</span>
           </span>
+          <span v-if="pairOf(g, o) && pairName(pairOf(g, o))" class="text-xs leading-tight text-stone-500" data-pair>มักสั่งคู่กับ {{ pairName(pairOf(g, o)) }}</span>
         </button>
       </div>
       <p v-if="errors[g.id]" class="mt-2 text-sm text-danger-700">{{ errors[g.id] }}</p>
