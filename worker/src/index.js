@@ -131,6 +131,24 @@ const extOf = (b) => {
 // วิดีโอสื่อโฆษณาบนจอลูกค้า (เฉพาะบักเก็ตสาธารณะ โฟลเดอร์ displayAds): MP4 (กล่อง ftyp) · WebM (EBML)
 const VIDEO_PREFIX = 'displayAds'
 const VIDEO_MAX_MB = 30
+// อ่าน body ทีละ chunk และหยุดทันทีเมื่อเกินเพดาน (กันหน่วยความจำเมื่อไม่มี Content-Length) · คืน null ถ้าเกิน
+async function readBodyLimited(req, maxBytes) {
+  if (!req.body) return new Uint8Array(0)
+  const reader = req.body.getReader()
+  const parts = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) { await reader.cancel().catch(() => {}); return null }
+    parts.push(value)
+  }
+  const out = new Uint8Array(total)
+  let off = 0
+  for (const p of parts) { out.set(p, off); off += p.byteLength }
+  return out
+}
 const videoOf = (b) => {
   if (b.length > 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return { ext: 'mp4', type: 'video/mp4' }
   if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return { ext: 'webm', type: 'video/webm' }
@@ -219,7 +237,8 @@ export default {
       // ไม่อ่านไฟล์ที่ใหญ่เกินเพดานสูงสุด (กันหน่วยความจำ Worker) · ตรวจละเอียดตามชนิดอีกชั้นหลังอ่าน
       const declared = Number(req.headers.get('Content-Length') || 0)
       if (declared > VIDEO_MAX_MB * 1024 * 1024) return json(req, env, { error: `ไฟล์ใหญ่เกิน ${VIDEO_MAX_MB} MB` }, 413)
-      const bytes = new Uint8Array(await req.arrayBuffer())
+      const bytes = await readBodyLimited(req, VIDEO_MAX_MB * 1024 * 1024)
+      if (!bytes) return json(req, env, { error: `ไฟล์ใหญ่เกิน ${VIDEO_MAX_MB} MB` }, 413)
       if (bytes.length === 0) return json(req, env, { error: 'ไฟล์ว่าง' }, 400)
       const video = bucket === 'public' && prefix === VIDEO_PREFIX ? videoOf(bytes) : null
       const kind = video || extOf(bytes)
@@ -293,9 +312,9 @@ async function svcRoute(req, env, url, path) {
   if (path === '/svc/upload') {
     const prefix = safePrefix(url.searchParams.get('prefix') || '')
     if (!prefix || url.searchParams.get('bucket') !== 'private') return json(req, env, { error: 'พารามิเตอร์ไม่ถูกต้อง' }, 400)
-    const bytes = new Uint8Array(await req.arrayBuffer())
     const lim = await getImageLimits(env)
-    if (bytes.length === 0 || bytes.length > lim.maxMB * 1024 * 1024) return json(req, env, { error: `ไฟล์ว่างหรือใหญ่เกิน ${lim.maxMB} MB` }, 400)
+    const bytes = await readBodyLimited(req, lim.maxMB * 1024 * 1024)
+    if (!bytes || bytes.length === 0) return json(req, env, { error: `ไฟล์ว่างหรือใหญ่เกิน ${lim.maxMB} MB` }, 400)
     const kind = extOf(bytes)
     if (!kind) return json(req, env, { error: 'ไฟล์ไม่ใช่รูปภาพที่รองรับ (PNG / JPG / WEBP)' }, 400)
     const key = `${prefix}/${rand()}.${kind.ext}`
