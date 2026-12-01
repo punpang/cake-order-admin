@@ -45,6 +45,7 @@ t('แก้สวิตช์ VAT แล้วออกต้องเตือ
     await page.waitForTimeout(300)
     assert.equal(await page.getByRole('button', { name: 'บันทึกการตั้งค่าร้าน', exact: true }).count(), 1, 'กดยกเลิกแล้วฟอร์มต้องยังอยู่')
     assert.equal(await vat.getAttribute('aria-checked'), changed, 'ค่าที่แก้ต้องยังอยู่หลังกดยกเลิก')
+    assert.equal(await page.evaluate(() => location.hash), '#/admin/settings/shop', 'กดยกเลิกแล้ว URL ต้องกลับมาที่หน้าตั้งค่าร้าน')
     assert.deepEqual(errors, [])
   } finally { await page.context().close() }
 })
