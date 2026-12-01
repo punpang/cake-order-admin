@@ -33,6 +33,7 @@ const ev = (page, fn, arg) => page.evaluate(fn, arg)
 t('หน้าตั้งค่าร้าน: เปิดบริการซ่อนเงินและตั้งค่าบริการ/เพดานธนบัตร → บันทึกแล้วมีผลจริง', async () => {
   const { page, errors } = await openPage('/admin/settings/shop')
   try {
+    await page.getByRole('button', { name: 'การเงิน', exact: true }).click()
     const maxNotes = page.getByLabel('จำนวนธนบัตรสูงสุดต่อครั้ง (0 = ไม่จำกัด)')
     await maxNotes.waitFor({ state: 'visible', timeout: 20000 })
     await maxNotes.fill('5')
@@ -42,7 +43,7 @@ t('หน้าตั้งค่าร้าน: เปิดบริการ
     const fee = page.getByLabel('ค่าบริการซ่อนเงิน (บาท)')
     await fee.fill('50')
     await fee.press('Tab')
-    await page.getByRole('button', { name: 'บันทึก', exact: true }).click()
+    await page.getByRole('button', { name: 'บันทึกการตั้งค่าร้าน', exact: true }).click()
     await page.waitForFunction(() => window.__store?.db.shop.cashService?.services.hide.show === true, null, { timeout: 5000 }).catch(async (e) => {
       const msg = await page.locator('[role=alert], .text-rose-700').allInnerTexts()
       throw new Error(`${e.message} · ข้อความบนหน้า: ${msg.join(' | ') || '(ไม่มี)'}`)
