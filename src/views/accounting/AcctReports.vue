@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { db } from '../../data/store'
 import { reportTrialBalance, reportIncome, reportLedger } from '../../data/acct'
 import { thisMonth, monthRange } from '../../lib/acct/period'
@@ -19,11 +19,24 @@ const pl = computed(() => reportIncome(from.value, to.value))
 const tb = computed(() => reportTrialBalance(asOf.value))
 const lg = computed(() => reportLedger(acc.value, from.value, to.value))
 const pct = (n, d) => (d ? `${Math.round((n / d) * 1000) / 10}%` : '-')
+// ขอบจางด้านขวา: มีชิปที่ยังเลื่อนไม่ถึงหรือไม่
+const strip = ref(null)
+const more = ref(false)
+const edge = () => {
+  const el = strip.value
+  if (el) more.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+}
+onMounted(() => { edge(); window.addEventListener('resize', edge) })
+onBeforeUnmount(() => window.removeEventListener('resize', edge))
 </script>
 
 <template>
   <div class="space-y-3">
-    <div class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0"><button v-for="x in [{ v: 'summary', l: 'สรุปเดือน/ปี' }, { v: 'income', l: 'กำไรขาดทุน' }, { v: 'compare', l: 'เปรียบเทียบ' }, { v: 'bs', l: 'งบแสดงฐานะการเงิน' }, { v: 'cf', l: 'กระแสเงินสด' }, { v: 'eq', l: 'ส่วนของเจ้าของ' }, { v: 'notes', l: 'หมายเหตุ' }, { v: 'tb', l: 'งบทดลอง' }, { v: 'ledger', l: 'แยกประเภท' }]" :key="x.v" class="chip whitespace-nowrap" :class="kind === x.v ? 'chip-on' : 'chip-off'" @click="kind = x.v">{{ x.l }}</button></div>
+    <div class="relative -mx-4 md:mx-0">
+      <div ref="strip" class="flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible md:px-0 md:pb-0" @scroll.passive="edge"><button v-for="x in [{ v: 'summary', l: 'สรุปเดือน/ปี' }, { v: 'income', l: 'กำไรขาดทุน' }, { v: 'compare', l: 'เปรียบเทียบ' }, { v: 'bs', l: 'งบแสดงฐานะการเงิน' }, { v: 'cf', l: 'กระแสเงินสด' }, { v: 'eq', l: 'ส่วนของเจ้าของ' }, { v: 'notes', l: 'หมายเหตุ' }, { v: 'tb', l: 'งบทดลอง' }, { v: 'ledger', l: 'แยกประเภท' }]" :key="x.v" class="chip whitespace-nowrap" :class="kind === x.v ? 'chip-on' : 'chip-off'" @click="kind = x.v">{{ x.l }}</button></div>
+      <!-- ขอบจางด้านขวา: บอกว่ายังมีชิปให้เลื่อน หายเมื่อเลื่อนถึงปลาย (มือถือเท่านั้น) -->
+      <div v-if="more" aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-r from-transparent to-cream md:hidden"></div>
+    </div>
     <AcctStatements v-if="STMT.includes(kind)" :kind="kind" />
     <div v-else-if="kind !== 'tb'" class="grid grid-cols-2 gap-2"><div><label class="label">ตั้งแต่</label><input v-model="from" type="date" class="input h-10" aria-label="รายงานจากวันที่" /></div><div><label class="label">ถึง</label><input v-model="to" type="date" class="input h-10" aria-label="รายงานถึงวันที่" /></div></div>
     <div v-else-if="kind === 'tb'"><label class="label">ณ วันที่</label><input v-model="asOf" type="date" class="input h-10" aria-label="ณ วันที่" /></div>
