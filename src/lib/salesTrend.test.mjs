@@ -1,0 +1,52 @@
+// ทดสอบกราฟยอดขายรายวัน · รัน: node src/lib/salesTrend.test.mjs
+import assert from 'node:assert/strict'
+import { salesByDay } from './salesTrend.js'
+
+let pass = 0
+const t = (name, fn) => { fn(); pass++; console.log('PASS', name) }
+const total = (o) => o.amount
+const today = '2026-12-01'
+
+t('คืนครบทุกวันตามจำนวนที่ขอ และเรียงจากเก่าไปใหม่', () => {
+  const r7 = salesByDay([], 7, today, total)
+  assert.equal(r7.length, 7)
+  assert.equal(r7[0].day, '2026-11-25')
+  assert.equal(r7[6].day, today)
+  assert.equal(salesByDay([], 30, today, total).length, 30)
+})
+
+t('รวมยอดตามวันนัดรับ และนับจำนวนออร์เดอร์', () => {
+  const orders = [
+    { status: 'delivered', pickupAt: '2026-12-01T10:00', amount: 100 },
+    { status: 'preparing', pickupAt: '2026-12-01T15:30', amount: 250 },
+    { status: 'prepared', pickupAt: '2026-11-30T09:00', amount: 80 },
+  ]
+  const r = salesByDay(orders, 7, today, total)
+  const last = r[6]
+  assert.deepEqual({ d: last.day, s: last.sales, c: last.count }, { d: today, s: 350, c: 2 })
+  assert.deepEqual({ s: r[5].sales, c: r[5].count }, { s: 80, c: 1 })
+})
+
+t('ไม่นับออร์เดอร์ที่ยกเลิก', () => {
+  const orders = [
+    { status: 'cancelled', pickupAt: '2026-12-01T10:00', amount: 999 },
+    { status: 'delivered', pickupAt: '2026-12-01T10:00', amount: 40 },
+  ]
+  assert.equal(salesByDay(orders, 7, today, total)[6].sales, 40)
+})
+
+t('วันที่ไม่มีออร์เดอร์ได้ 0 และออร์เดอร์นอกช่วงถูกข้าม', () => {
+  const orders = [{ status: 'delivered', pickupAt: '2025-01-01T10:00', amount: 500 }]
+  const r = salesByDay(orders, 7, today, total)
+  assert.equal(r.reduce((s, x) => s + x.sales, 0), 0)
+  assert.equal(r.reduce((s, x) => s + x.count, 0), 0)
+})
+
+t('ทนข้อมูลเสีย: ข้ามค่า null, ไม่มี pickupAt, และยอดที่ไม่ใช่ตัวเลข', () => {
+  const orders = [null, { status: 'delivered', amount: 10 }, { status: 'delivered', pickupAt: '2026-12-01T10:00', amount: 'x' }]
+  const r = salesByDay(orders, 7, today, total)
+  assert.equal(r[6].count, 1)
+  assert.equal(r[6].sales, 0)
+})
+
+console.log(`ผ่าน ${pass} กรณี`)

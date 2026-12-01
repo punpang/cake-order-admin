@@ -2,7 +2,9 @@
 import ThaiDateField from '../components/ThaiDateField.vue'
 import { orderNo } from '../lib/format'
 import { computed, onBeforeUnmount, onMounted, ref, watch, defineAsyncComponent } from 'vue'
-import { db, can, orderVisible, findCustomer, upcomingBirthdays } from '../data/store'
+import { db, can, orderVisible, findCustomer, upcomingBirthdays, setStatus } from '../data/store'
+import { BULK_TARGETS, canBulkMove, runBulk } from '../lib/bulkStatus'
+import { askConfirmEx } from '../lib/confirm'
 import { STATUS } from '../lib/constants'
 import { orderTotals, describeSelections } from '../lib/pricing'
 import { money, timeOnly, dayLabel, formatPhone, toDateStr } from '../lib/format'
@@ -203,6 +205,58 @@ function clearFilter(k) {
 function clearAll() {
   for (const f of activeFilters.value) clearFilter(f.k)
 }
+
+// ---------- เลือกหลายออร์เดอร์แล้วเปลี่ยนสถานะพร้อมกัน (เฉพาะขั้นผลิตและพร้อมส่ง · ดู src/lib/bulkStatus.js) ----------
+const selectMode = ref(false)
+const picked = ref([])
+const pickedSet = computed(() => new Set(picked.value))
+const bulkTarget = ref('preparing')
+const bulkTargetList = Object.entries(BULK_TARGETS).map(([k, v]) => ({ k, label: v.label }))
+const bulkResult = ref(null)
+const visibleIds = computed(() => list.value.map((o) => o.id))
+const pickedOrders = computed(() => db.orders.filter((o) => pickedSet.value.has(o.id)))
+const bulkPreview = computed(() => {
+  const ok = pickedOrders.value.filter((o) => canBulkMove(o, bulkTarget.value, can).ok).length
+  return { ok, skip: pickedOrders.value.length - ok }
+})
+function toggleMode() {
+  selectMode.value = !selectMode.value
+  picked.value = []
+  bulkResult.value = null
+}
+function toggleSelect(id) {
+  picked.value = pickedSet.value.has(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id]
+}
+// capture: ทำงานก่อนลิงก์ของ RouterLink เมื่ออยู่ในโหมดเลือก จึงไม่พาไปหน้ารายละเอียด
+function onRowClick(e, id) {
+  if (!selectMode.value) return
+  e.preventDefault()
+  toggleSelect(id)
+}
+function selectAllVisible() {
+  picked.value = picked.value.length && picked.value.length === visibleIds.value.length ? [] : [...visibleIds.value]
+}
+async function applyBulk() {
+  if (!bulkPreview.value.ok) return
+  const rule = BULK_TARGETS[bulkTarget.value]
+  const p = bulkPreview.value
+  const r = await askConfirmEx({
+    title: `${rule.label} ${p.ok} ออร์เดอร์`,
+    message: `เปลี่ยนสถานะเป็น "${rule.label}" ${p.ok} รายการ${p.skip ? ` · ข้าม ${p.skip} รายการ (ไม่อยู่ในขั้นก่อนหน้า หรือไม่มีสิทธิ์)` : ''}`,
+    okText: 'เปลี่ยนสถานะ',
+    checkbox: { label: 'แจ้งลูกค้า (SMS/LINE)', hint: 'ไม่ติ๊ก = ไม่ส่งข้อความถึงลูกค้า (ทีมยังได้รับตามปกติ)', value: false },
+  })
+  if (!r.ok) return
+  const codeOf = new Map(pickedOrders.value.map((o) => [o.id, o.code]))
+  const res = runBulk(pickedOrders.value, bulkTarget.value, can, setStatus, { notify: r.checked, sms: r.checked })
+  bulkResult.value = {
+    done: res.done.length,
+    skipped: res.skipped.length,
+    failed: res.failed.map((f) => ({ code: codeOf.get(f.id), error: f.error })),
+  }
+  // ที่ล้มเหลวยังถูกเลือกไว้ เพื่อให้ลองใหม่ได้ · ที่สำเร็จหรือข้ามหลุดจากการเลือก
+  picked.value = res.failed.map((f) => f.id)
+}
 </script>
 
 <template>
@@ -220,6 +274,11 @@ function clearAll() {
       <RouterLink v-if="can('createOrder')" to="/admin/orders/new" class="btn-primary hidden md:inline-flex">
         <AppIcon name="plus" /> สร้างออร์เดอร์
       </RouterLink>
+    </div>
+
+    <!-- เปิดโหมดเลือกหลายรายการ -->
+    <div v-if="list.length" class="mb-3 flex justify-end">
+      <button type="button" class="btn-outline h-10 px-3 text-sm" :aria-pressed="selectMode" data-bulk-toggle @click="toggleMode">{{ selectMode ? 'ปิดการเลือก' : 'เลือกหลายรายการ' }}</button>
     </div>
 
     <!-- ค้นหา + ปุ่มตัวกรอง -->
@@ -363,9 +422,13 @@ function clearAll() {
           :key="o.id"
           :to="`/admin/orders/${o.id}`"
           class="grid grid-cols-[3.5rem_minmax(8rem,1.2fr)_minmax(8rem,1.6fr)_auto_7rem_9rem] items-center gap-4 border-b border-stone-100 px-4 py-2.5 text-sm last:border-b-0 hover:bg-brand-50/50 focus-visible:bg-brand-50 focus-visible:outline-none"
-          :class="o.status === 'cancelled' ? 'grayscale' : ''"
+          :class="[o.status === 'cancelled' ? 'grayscale' : '', selectMode ? 'relative pr-11' : '', selectMode && pickedSet.has(o.id) ? 'bg-brand-50' : '']"
           data-order-row
+          :role="selectMode ? 'checkbox' : undefined"
+          :aria-checked="selectMode ? pickedSet.has(o.id) : undefined"
+          @click.capture="onRowClick($event, o.id)"
         >
+          <span v-if="selectMode" aria-hidden="true" class="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-xs ring-1" :class="pickedSet.has(o.id) ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white ring-stone-300'">{{ pickedSet.has(o.id) ? '✓' : '' }}</span>
           <span class="font-semibold text-brand-800 tabular-nums">{{ timeOnly(o.pickupAt) }} น.</span>
           <span class="min-w-0"><b class="block truncate font-semibold text-stone-900">{{ c?.name }}</b><span class="block text-xs text-stone-400">{{ orderNo(o.code) }}</span></span>
           <span class="flex min-w-0 items-center gap-1.5 text-stone-500">
@@ -391,8 +454,12 @@ function clearAll() {
           :key="o.id"
           :to="`/admin/orders/${o.id}`"
           class="card block rounded-3xl border-transparent p-3.5 shadow-md transition hover:shadow-lg focus-visible:ring-4 focus-visible:ring-brand-200 focus-visible:outline-none active:scale-[0.99]"
-          :class="o.status === 'cancelled' ? 'grayscale' : ''"
+          :class="[o.status === 'cancelled' ? 'grayscale' : '', selectMode ? 'relative pr-11' : '', selectMode && pickedSet.has(o.id) ? 'ring-2 ring-brand-500' : '']"
+          :role="selectMode ? 'checkbox' : undefined"
+          :aria-checked="selectMode ? pickedSet.has(o.id) : undefined"
+          @click.capture="onRowClick($event, o.id)"
         >
+          <span v-if="selectMode" aria-hidden="true" class="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full text-sm ring-1" :class="pickedSet.has(o.id) ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white ring-stone-300'">{{ pickedSet.has(o.id) ? '✓' : '' }}</span>
           <div class="flex items-start gap-3">
             <!-- เวลา -->
             <div class="flex w-14 shrink-0 flex-col items-center rounded-xl bg-brand-50 py-2 text-brand-800">
@@ -436,13 +503,35 @@ function clearAll() {
 
     <!-- เว้นที่ท้ายรายการ ไม่ให้ปุ่มลอยบังรายการสุดท้าย (มือถือ) -->
     <div v-if="can('createOrder')" class="h-20 md:hidden" aria-hidden="true" />
-    <!-- ปุ่มลอยสร้างออร์เดอร์ (มือถือ) -->
+    <!-- ปุ่มลอยสร้างออร์เดอร์ (มือถือ) · ซ่อนระหว่างเลือกหลายรายการ เพราะจะทับแถบล่าง -->
     <RouterLink
-      v-if="can('createOrder')"
+      v-if="can('createOrder') && !selectMode"
       to="/admin/orders/new"
       class="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand-600 text-white shadow-lg hover:bg-brand-700 md:hidden"
       aria-label="สร้างออร์เดอร์"
     ><AppIcon name="plus" :size="26" /></RouterLink>
+
+    <!-- แถบล่างของการเลือกหลายรายการ (อยู่เหนือแถบนำทางบนมือถือ) -->
+    <div
+      v-if="selectMode"
+      class="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-30 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-2xl bg-white p-3 shadow-xl ring-1 ring-stone-200 md:bottom-4"
+      role="region"
+      aria-label="เปลี่ยนสถานะหลายออร์เดอร์"
+      data-bulk-bar
+    >
+      <span class="text-sm font-semibold text-stone-900">เลือกแล้ว {{ picked.length }} ออร์เดอร์</span>
+      <button type="button" class="rounded-full px-3 py-1.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-200" data-bulk-all @click="selectAllVisible">{{ picked.length && picked.length === visibleIds.length ? 'ล้างที่เลือก' : 'เลือกทั้งหมดในรายการ' }}</button>
+      <select v-model="bulkTarget" class="h-10 rounded-xl border border-stone-200 bg-white px-2 text-sm" aria-label="สถานะที่จะเปลี่ยนเป็น" data-bulk-target>
+        <option v-for="t in bulkTargetList" :key="t.k" :value="t.k">{{ t.label }}</option>
+      </select>
+      <span class="text-xs text-stone-500" data-bulk-preview>เปลี่ยนได้ {{ bulkPreview.ok }} · ข้าม {{ bulkPreview.skip }}</span>
+      <button type="button" class="btn-primary h-10 px-4 text-sm disabled:opacity-50" :disabled="!bulkPreview.ok" data-bulk-apply @click="applyBulk">เปลี่ยนสถานะ</button>
+      <button type="button" class="h-10 px-3 text-sm text-stone-600" @click="toggleMode">ปิด</button>
+      <p v-if="bulkResult" class="w-full text-xs text-stone-700" role="status" data-bulk-result>
+        สำเร็จ {{ bulkResult.done }} · ข้าม {{ bulkResult.skipped }} · ล้มเหลว {{ bulkResult.failed.length }}
+        <span v-for="f in bulkResult.failed" :key="f.code" class="block text-danger-700">{{ f.code }}: {{ f.error }}</span>
+      </p>
+    </div>
 
     <AppModal v-if="bdOpen" title="เตือนวันเกิด" @close="bdOpen = false">
       <BirthdayList />

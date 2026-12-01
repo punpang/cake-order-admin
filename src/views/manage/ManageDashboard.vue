@@ -5,6 +5,7 @@ import { STATUS } from '../../lib/constants'
 import { computeDashboard } from '../../lib/dashboardStats'
 import { fetchPageViews } from '../../lib/pageViews'
 import { shiftDay } from '../../lib/aiStats'
+import { salesByDay } from '../../lib/salesTrend'
 import { supabaseEnabled, getSupabase } from '../../lib/supabase'
 import ManageShell from '../../components/ManageShell.vue'
 
@@ -43,11 +44,21 @@ onMounted(loadViews)
 onMounted(async () => {
   const today = d.value.today
   ensureOrders({ pickupFrom: today, pickupTo: today })
+  // กราฟ 30 วันต้องมีออร์เดอร์นัดรับย้อนหลัง (โหลดเฉพาะผู้มีสิทธิ์ดูยอด)
+  if (can('viewProfit')) ensureOrders({ pickupFrom: shiftDay(today, -29), pickupTo: today })
   const since = new Date(Date.now() - 8 * 86400e3).toISOString()
   await ensureOrders({ createdSince: since })
   const ids = [...new Set(db.orders.filter((o) => o.customerId && String(o.createdAt || '') >= since).map((o) => o.customerId))].sort()
   for (let i = 0; i < ids.length; i += 100) ensureOrders({ customerIds: ids.slice(i, i + 100), createdBefore: since })
 })
+
+// กราฟยอดขายรายวัน: เฉพาะผู้มีสิทธิ์ viewProfit (ไม่ใช่ viewAllOrders) · ยอดไม่รวม VAT ตามวันนัดรับ
+const trendDays = ref(7)
+const showTrend = computed(() => can('viewProfit'))
+const trend = computed(() => (showTrend.value ? salesByDay(db.orders, trendDays.value, d.value.today) : null))
+const trendMax = computed(() => Math.max(1, ...(trend.value || []).map((x) => x.sales)))
+const trendTotal = computed(() => (trend.value || []).reduce((s, x) => s + x.sales, 0))
+const fmtMoney = (n) => Math.round(n).toLocaleString('th-TH')
 
 const viewsToday = computed(() => (views.value ? views.value[views.value.length - 1].n : null))
 const views7 = computed(() => (views.value ? views.value.reduce((s, x) => s + x.n, 0) : null))
@@ -78,6 +89,28 @@ function refresh() {
     </div>
 
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <!-- แนวโน้มยอดขาย (เฉพาะผู้มีสิทธิ์ viewProfit · ซ่อนทั้งการ์ดถ้าไม่มีสิทธิ์) -->
+      <section v-if="trend" class="card order-0 space-y-3 rounded-2xl md:col-span-2 xl:col-span-3">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-stone-700">ยอดขายรายวัน (ตามวันนัดรับ · ไม่รวม VAT)</h2>
+            <div class="mt-1 text-xs text-stone-500">รวม {{ trendDays }} วัน <b class="text-base text-stone-900">{{ fmtMoney(trendTotal) }}</b> บาท</div>
+          </div>
+          <div class="flex gap-2" role="group" aria-label="ช่วงวัน">
+            <button v-for="n in [7, 30]" :key="n" type="button" class="h-10 rounded-full px-4 text-sm" :class="trendDays === n ? 'bg-brand-600 text-white' : 'btn-outline'" :aria-pressed="trendDays === n" @click="trendDays = n">{{ n }} วัน</button>
+          </div>
+        </div>
+        <div class="flex h-32 items-end gap-px" aria-label="กราฟยอดขายรายวัน">
+          <div v-for="x in trend" :key="x.day" class="flex h-full flex-1 flex-col justify-end">
+            <div class="w-full rounded-t bg-brand-400" :style="{ height: x.sales ? Math.max(3, Math.round((x.sales / trendMax) * 128)) + 'px' : '0px' }" :title="`${fmtDay(x.day)}: ${fmtMoney(x.sales)} บาท · ${x.count} ออร์เดอร์`" />
+          </div>
+        </div>
+        <div class="flex justify-between text-xs text-stone-500">
+          <span>{{ fmtDay(trend[0].day) }}</span>
+          <span>{{ fmtDay(trend[trend.length - 1].day) }}</span>
+        </div>
+      </section>
+
       <!-- การเข้าชมหน้าเว็บลูกค้า (ข้อมูลประกอบ ไว้ท้าย · ยังไม่มีข้อมูลย่อเหลือบรรทัดเดียว) -->
       <section class="card order-5 rounded-2xl xl:col-span-3" :class="views ? 'space-y-3' : 'py-3'">
         <h2 class="text-sm font-semibold text-stone-700">การเข้าชมหน้าเว็บลูกค้า</h2>
