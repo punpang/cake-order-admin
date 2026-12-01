@@ -213,7 +213,7 @@ async function act(r) {
     </section>
 
     <!-- แถบสรุป: แตะเพื่อกรอง แตะซ้ำเพื่อดูทั้งหมด -->
-    <div class="no-print mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5" role="group" aria-label="สรุปตามสถานะ">
+    <div class="no-print mb-4 grid grid-cols-2 gap-2" :class="chips.length === 5 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'" role="group" aria-label="สรุปตามสถานะ">
       <button
         v-for="c in chips"
         :key="c.key"
