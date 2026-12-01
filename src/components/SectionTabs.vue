@@ -56,7 +56,7 @@ function onKey(e) {
         :data-tab="t.key"
         :aria-selected="tab === t.key"
         :tabindex="tab === t.key ? 0 : -1"
-        class="inline-flex h-10 min-w-fit flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold whitespace-nowrap transition"
+        class="inline-flex h-10 min-w-fit flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold whitespace-nowrap transition pointer-coarse:h-11"
         :class="tab === t.key ? 'bg-white text-brand-700 shadow-sm' : 'text-stone-600 hover:text-stone-900'"
         @click="pick(t.key)"
       >
