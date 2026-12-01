@@ -122,25 +122,24 @@ function doAdd() {
       </ul>
     </section>
     <p v-if="!list.length" class="card py-10 text-center text-stone-500">ไม่พบสินค้า</p>
-    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-      <div v-for="x in list" :key="x.id" class="card flex items-center gap-2 p-2" :class="x.active === false ? 'opacity-60' : ''">
-        <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 text-left" @click="edit(x)">
-          <img v-if="x.images?.length" :src="x.images[0]" alt="" loading="lazy" decoding="async" class="h-11 w-11 shrink-0 rounded-xl object-cover" />
+    <ul class="card divide-y divide-stone-200 overflow-hidden p-0" aria-label="รายการสินค้า">
+      <li v-for="x in list" :key="x.id" class="flex items-center gap-2 px-3 py-2.5" :class="x.active === false ? 'opacity-60' : ''">
+        <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-left" @click="edit(x)">
+          <img v-if="x.images?.length" :src="x.images[0]" alt="" loading="lazy" decoding="async" class="h-12 w-12 shrink-0 rounded-xl object-cover" />
           <span class="min-w-0 flex-1">
             <span class="flex flex-wrap items-center gap-1.5">
-              <span class="truncate font-medium text-stone-900">{{ x.name }}</span>
+              <span class="font-medium break-words text-stone-900">{{ x.name }}</span>
               <span v-if="x.pinned" class="shrink-0 rounded-full bg-warning-50 px-1.5 py-0.5 text-xs text-warning-700">ปักหมุด</span>
               <span v-if="x.showInPos === false" class="shrink-0 rounded-full bg-stone-100 px-1.5 py-0.5 text-xs text-stone-500">ซ่อนใน POS</span>
-              <span v-if="x.showOnStore" class="shrink-0 rounded-full bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700">หน้าร้านเว็บ</span>
             </span>
-            <span class="block text-xs text-stone-500">{{ x.category || '-' }} · {{ x.stock == null ? 'ไม่นับสต็อก' : `คงเหลือ ${x.stock}` }}</span>
-            <span v-if="x.modifierIds?.length" class="block truncate text-xs text-brand-700">ตัวเลือก: {{ x.modifierIds.map(modName).join(', ') }}</span>
+            <span class="block text-xs text-stone-500">{{ x.category || '-' }} · {{ x.stock == null ? 'ไม่นับสต็อก' : `คงเหลือ ${x.stock}` }}<template v-if="x.showOnStore"> · หน้าร้านเว็บ</template></span>
+            <span v-if="x.modifierIds?.length" class="block text-xs text-brand-700">ตัวเลือก: {{ x.modifierIds.map(modName).join(', ') }}</span>
           </span>
-          <span class="shrink-0 font-semibold text-stone-900">{{ x.openPrice ? 'ตามตอนขาย' : money(x.price) }}</span>
+          <span class="shrink-0 text-right font-semibold tabular-nums text-stone-900">{{ x.openPrice ? 'ตามตอนขาย' : money(x.price) }}</span>
         </button>
-        <button v-if="x.stock != null" type="button" class="btn-soft h-9 shrink-0 px-3 text-sm" @click="stockOpen = x; stockAdd = ''"><AppIcon name="plus" :size="14" /> สต็อก</button>
-      </div>
-    </div>
+        <button v-if="x.stock != null" type="button" class="btn-soft h-11 shrink-0 px-3 text-sm" @click="stockOpen = x; stockAdd = ''"><AppIcon name="plus" :size="14" /> สต็อก</button>
+      </li>
+    </ul>
 
     <!-- ตัวเลือกสินค้า -->
     <section class="card mt-4">
@@ -161,8 +160,8 @@ function doAdd() {
             <span class="mt-0.5 block truncate text-xs text-stone-500">{{ m.options.map((o) => o.name + (o.price ? ` +${o.price}` : '')).join(' · ') }}</span>
           </button>
           <span class="flex shrink-0 flex-col justify-center">
-            <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 disabled:opacity-30" :disabled="i === 0" aria-label="เลื่อนขึ้น" @click="moveItem(db.posModifiers, i, -1)">▲</button>
-            <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 disabled:opacity-30" :disabled="i === db.posModifiers.length - 1" aria-label="เลื่อนลง" @click="moveItem(db.posModifiers, i, 1)">▼</button>
+            <button type="button" class="flex h-11 w-11 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 disabled:opacity-30" :disabled="i === 0" aria-label="เลื่อนขึ้น" @click="moveItem(db.posModifiers, i, -1)">▲</button>
+            <button type="button" class="flex h-11 w-11 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 disabled:opacity-30" :disabled="i === db.posModifiers.length - 1" aria-label="เลื่อนลง" @click="moveItem(db.posModifiers, i, 1)">▼</button>
           </span>
         </div>
       </div>
@@ -210,6 +209,7 @@ function doAdd() {
 
     <AppModal v-if="open" split :title="form.id ? 'แก้ไขสินค้า' : 'เพิ่มสินค้า'" @close="open = false">
       <template #left>
+        <h3 class="break-after-avoid text-sm font-semibold text-stone-900">ข้อมูลหลัก</h3>
         <div><label class="label">ชื่อ <span class="text-danger-700">*</span></label><input v-model="form.name" class="input" /></div>
         <div>
           <label class="label" for="retail-cat-new">หมวด</label>
@@ -252,6 +252,7 @@ function doAdd() {
           </div>
         </details>
         <div>
+          <h3 class="break-after-avoid mb-2 text-sm font-semibold text-stone-900">ตัวเลือกและสูตร</h3>
           <div class="label">ตัวเลือกสินค้า</div>
           <div v-if="db.posModifiers.length" class="flex flex-wrap gap-1.5">
             <button v-for="m in db.posModifiers.filter((y) => y.active !== false || form.modifierIds.includes(y.id))" :key="m.id" type="button" class="chip" :class="form.modifierIds.includes(m.id) ? 'chip-on' : 'chip-off'" @click="toggleMod(m.id)">{{ m.name }}</button>
@@ -259,6 +260,7 @@ function doAdd() {
           <p v-else class="text-sm text-stone-500">ยังไม่มีกลุ่มตัวเลือก (เพิ่มได้ในการ์ด "ตัวเลือกสินค้า")</p>
         </div>
         <RecipeEditor v-model="form.recipe" :pounds="poundsOf" :price="Number(form.price) || 0" />
+        <h3 class="break-after-avoid text-sm font-semibold text-stone-900">การแสดงผล</h3>
         <div class="space-y-1 rounded-xl border border-stone-200 p-2">
           <AppSwitch v-model="form.active" label="ใช้งาน (ปิด = ไม่แสดงทุกที่)" class="flex" />
           <div class="my-1 border-t border-stone-200" role="separator"></div>
@@ -287,7 +289,7 @@ function doAdd() {
     <AppModal v-if="stockOpen" :title="`เติมสต็อก: ${stockOpen.name}`" @close="stockOpen = null">
       <p class="mb-2 text-sm text-stone-600">คงเหลือ {{ stockOpen.stock }}</p>
       <label class="label">เพิ่ม (ชิ้น)</label>
-      <input v-model="stockAdd" type="text" v-num class="input text-lg font-semibold" />
+      <input v-model="stockAdd" type="text" v-num class="input h-12 text-lg font-semibold" />
       <template #footer>
         <button class="btn-outline flex-1 sm:flex-none" @click="stockOpen = null">ยกเลิก</button>
         <button class="btn-primary flex-1 sm:flex-none" :disabled="!Number(stockAdd)" @click="doAdd">เติม</button>
