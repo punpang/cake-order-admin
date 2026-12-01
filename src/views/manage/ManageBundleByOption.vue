@@ -154,10 +154,10 @@ function createNew() {
       <p v-if="!itemGroups.length" class="card p-4 text-sm text-stone-500">ยังไม่มีกลุ่มตัวเลือกรองที่ใช้ทำชุด</p>
 
       <div class="flex flex-wrap gap-2" data-group-picker>
-        <button v-for="g in itemGroups" :key="g.id" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="curGroup?.id === g.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-600'" @click="groupId = g.id">{{ g.name }}</button>
+        <button v-for="g in itemGroups" :key="g.id" type="button" class="rounded-full border px-3 py-1.5 text-sm pointer-coarse:min-h-11" :class="curGroup?.id === g.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-600'" @click="groupId = g.id">{{ g.name }}</button>
       </div>
       <div class="flex flex-wrap gap-2" data-option-picker>
-        <button v-for="o in groupOptions" :key="o.id" type="button" class="rounded-full border px-3 py-1.5 text-sm" :class="curOption?.id === o.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-600'" @click="optionId = o.id">{{ o.name }}</button>
+        <button v-for="o in groupOptions" :key="o.id" type="button" class="rounded-full border px-3 py-1.5 text-sm pointer-coarse:min-h-11" :class="curOption?.id === o.id ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-stone-200 bg-white text-stone-600'" @click="optionId = o.id">{{ o.name }}</button>
       </div>
 
       <section class="space-y-3" data-linked>
