@@ -284,3 +284,34 @@ Deno.test('/p/: ไฟล์ในถังขยะ (_trash/) ไม่เส�
   assertEquals((await worker.fetch(new Request('https://files.test/p/_trash/shop/a.png'), env)).status, 404)
   assertEquals((await worker.fetch(new Request('https://files.test/p/shop/b.png'), env)).status, 200)
 })
+
+// ส่ง body เป็น stream ไม่มี Content-Length (จำลอง chunked) · ขนาดรวม total ไบต์
+const bigStream = (total: number, chunk = 1 << 20) => new ReadableStream<Uint8Array>({
+  start(c) {
+    let sent = 0
+    while (sent < total) {
+      const n = Math.min(chunk, total - sent)
+      c.enqueue(new Uint8Array(n))
+      sent += n
+    }
+    c.close()
+  },
+})
+
+Deno.test('svc/upload: body ไม่มี Content-Length และเกินเพดาน → ตอบ 400 และไม่เก็บไฟล์', async () => {
+  stubFetch()
+  const env = makeEnv()
+  const r = await worker.fetch(new Request('https://files.test/svc/upload?bucket=private&prefix=o1', { method: 'POST', headers: bearer, body: bigStream(6 * 1024 * 1024) }), env)
+  assertEquals(r.status, 400)
+  assertEquals(env.FILES_PRIVATE.objs.size, 0)
+})
+
+Deno.test('/upload: body ไม่มี Content-Length และเกิน 30 MB → ตอบ 413 และไม่เก็บไฟล์', async () => {
+  stubFetch()
+  staffPerms = ['chat']
+  const env = makeEnv()
+  const r = await worker.fetch(new Request('https://files.test/upload?bucket=private&prefix=staff/123', { method: 'POST', headers: { Authorization: 'Bearer staff-jwt' }, body: bigStream(31 * 1024 * 1024) }), env)
+  assertEquals(r.status, 413)
+  assertEquals(env.FILES_PRIVATE.objs.size, 0)
+  staffPerms = null
+})
