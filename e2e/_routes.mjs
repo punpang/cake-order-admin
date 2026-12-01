@@ -1,7 +1,7 @@
 // รายการ route แบบคงที่ของแอป (ตรงกับ src/router.js ที่ไม่ต้องใช้พารามิเตอร์) ใช้ร่วมกันโดยเทสต์ e2e หลายไฟล์
 export const STATIC = [
   '/', '/account', '/account/consent', '/account/forgot', '/account/login', '/account/register',
-  '/admin', '/admin/accounting', '/admin/chat', '/admin/dashboard', '/admin/login', '/admin/manee-test',
+  '/admin', '/admin/accounting', '/admin/chat', '/admin/dashboard', '/admin/login', '/admin/tungngern',
   '/admin/materials', '/admin/no-access', '/admin/orders', '/admin/orders/new', '/admin/payments',
   '/admin/pos', '/admin/pos/bills', '/admin/production', '/admin/qr', '/admin/settings',
   '/admin/settings/birthdays', '/admin/settings/bot', '/admin/settings/bundles', '/admin/settings/bundles/by-option', '/admin/settings/campaigns',
