@@ -1107,7 +1107,7 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
       <button v-if="native" type="button" class="btn-soft ml-auto h-9 px-3 text-sm" @click="deviceOpen = true">เครื่องพิมพ์/จอ</button>
       <button v-if="shift && can('useLoyalty')" type="button" class="btn-soft ml-2 h-10 px-3 text-sm max-sm:ml-auto max-sm:w-10 max-sm:px-0" aria-label="มอบของรางวัล" @click="openRedeem"><AppIcon name="star" :size="16" /> <span class="max-sm:sr-only">มอบของรางวัล</span></button>
       <template v-if="shift && tab === 'sell' && can('useLoyalty') && !needMemberChoice">
-        <button type="button" class="btn-soft ml-2 h-9 max-w-[12rem] truncate px-3 text-sm" :aria-label="member ? 'เปลี่ยนสมาชิก' : 'เลือกสมาชิก'" @click="memberSearchOpen = true">{{ member ? `สมาชิก: ${member.name}` : '+ สมาชิก' }}</button>
+        <button type="button" class="btn-soft ml-2 h-9 max-w-[12rem] truncate px-3 text-sm max-sm:order-[10000] max-sm:ml-0 max-sm:w-full max-sm:max-w-none" :aria-label="member ? 'เปลี่ยนสมาชิก' : 'เลือกสมาชิก'" @click="memberSearchOpen = true">{{ member ? `สมาชิก: ${member.name}` : '+ สมาชิก' }}</button>
         <button v-if="member" type="button" class="btn-soft h-9 w-9 shrink-0 text-sm" aria-label="เอาสมาชิกออก" @click="clearMemberPick">✕</button>
         <span v-if="member && staffCard.enabled" role="group" aria-label="ระดับสมาชิกที่หน้าขาย" class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-brand-50 px-3 text-sm text-brand-900"><b>{{ staffCard.levelName }}</b><span>· x{{ staffCard.mult }}</span><span v-if="staffCard.mode === 'shadow'" class="rounded-full bg-warning-100 px-2 py-0.5 text-xs font-medium text-warning-800">ทดลอง</span></span>
       </template>
@@ -1168,24 +1168,25 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
           </div>
           <p v-else-if="memberQ.length >= 10" class="text-sm text-stone-500">ไม่พบสมาชิกเบอร์นี้</p>
         </div>
-        <div class="mb-3 flex shrink-0 gap-2">
+        <!-- ค้นหาและเรียงอยู่แถวเดียวกัน · หมวดอยู่แถวถัดไป -->
+        <div class="mb-3 flex shrink-0 items-center gap-2">
           <label class="relative min-w-0 flex-1">
             <span class="sr-only">ค้นหาสินค้า</span>
             <AppIcon name="search" class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400" />
-            <input v-model="q" type="search" class="input bg-white pl-10" placeholder="ค้นหาสินค้า" />
+            <input v-model="q" type="search" class="input h-12 bg-white pl-10" placeholder="ค้นหาสินค้า" />
           </label>
+          <button type="button" class="btn-soft h-12 shrink-0 gap-1.5 px-3.5 text-sm" :class="sortBest ? 'border-brand-500 bg-brand-50 text-brand-800' : ''" :aria-pressed="sortBest" @click="sortBest = !sortBest"><AppIcon name="star" :size="14" /> เรียงขายดี</button>
         </div>
         <div class="-mx-4 mb-3 flex shrink-0 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
           <button type="button" class="chip" :class="!cat ? 'chip-on' : 'chip-off'" @click="cat = ''">ทั้งหมด</button>
           <button v-for="c in categories" :key="c" type="button" class="chip whitespace-nowrap" :class="cat === c ? 'chip-on' : 'chip-off'" @click="cat = c">{{ c }}</button>
-          <button type="button" class="chip ml-auto whitespace-nowrap" :class="sortBest ? 'chip-on' : 'chip-off'" :aria-pressed="sortBest" @click="sortBest = !sortBest"><AppIcon name="star" :size="13" /> เรียงขายดี</button>
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto px-2 pt-3 pb-24 lg:pb-4">
         <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
           <div v-for="x in shown" :key="x.kind + x.id" class="relative h-full">
           <button
             type="button"
-            class="relative flex h-full min-h-24 w-full flex-col justify-between rounded-3xl border-2 bg-white p-3 text-left shadow-sm transition active:scale-[0.98] disabled:opacity-50"
+            class="relative flex h-full min-h-24 w-full flex-col rounded-3xl border-2 bg-white p-2.5 text-left shadow-sm transition active:scale-[0.98] disabled:opacity-50"
             :class="inCart(x) ? 'border-brand-500 bg-brand-50/60' : 'border-transparent hover:border-brand-300'"
             :disabled="!canAdd(x)"
             :title="x.stock != null && x.stock - inCart(x) <= 0 ? 'สต็อกหมด ขายไม่ได้จนกว่าจะเพิ่มสต็อก' : undefined"
@@ -1196,7 +1197,7 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
             <span v-if="groupsOf(x).length" class="mt-0.5 text-xs text-brand-700">มีตัวเลือก</span>
             <span v-if="pointTag(x)" class="mt-0.5 text-xs font-medium text-warning-700">คะแนน ×{{ pointTag(x).multiplier }}</span>
             <span v-if="ranks.get(x.id)?.star" class="mt-0.5 inline-flex items-center gap-0.5 text-xs font-semibold text-warning-700" :aria-label="`ขายดีอันดับ ${ranks.get(x.id).rank}`"><AppIcon name="star" :size="12" /> ขายดี #{{ ranks.get(x.id).rank }}</span>
-            <span class="mt-2 flex items-end justify-between gap-1">
+            <span class="mt-auto flex items-end justify-between gap-1 pt-2">
               <span class="text-base font-semibold text-stone-900">{{ money(x.price) }}</span>
               <span v-if="x.stock != null" class="text-xs" :class="x.stock - inCart(x) <= 0 ? 'font-semibold text-danger-700' : 'text-stone-500'">{{ x.stock - inCart(x) <= 0 ? 'หมดแล้ว' : `เหลือ ${x.stock - inCart(x)}` }}</span>
             </span>
@@ -1239,12 +1240,12 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
                 <span v-if="l.mods?.length" class="block truncate text-xs font-medium text-brand-700">{{ modsText(modsOf(l.mods)) }}</span>
                 <span class="block text-sm font-semibold tabular-nums text-stone-700">{{ money(linePrice(l)) }}</span>
               </button>
-              <span class="flex h-9 items-center rounded-xl border border-stone-200">
-                <button type="button" class="h-full w-9 text-stone-600" aria-label="ลด" @click="step(l, -1)"><AppIcon name="minus" :size="16" class="mx-auto" /></button>
+              <span class="flex h-11 items-center rounded-xl border border-stone-200">
+                <button type="button" class="h-full w-11 text-stone-600" aria-label="ลด" @click="step(l, -1)"><AppIcon name="minus" :size="16" class="mx-auto" /></button>
                 <span class="w-7 text-center text-sm font-semibold">{{ l.qty }}</span>
-                <button type="button" class="h-full w-9 text-stone-600" aria-label="เพิ่ม" @click="step(l, 1)"><AppIcon name="plus" :size="16" class="mx-auto" /></button>
+                <button type="button" class="h-full w-11 text-stone-600" aria-label="เพิ่ม" @click="step(l, 1)"><AppIcon name="plus" :size="16" class="mx-auto" /></button>
               </span>
-              <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-danger-700 hover:bg-danger-50" :aria-label="`ลบ ${itemOf(l)?.name}`" @click="removeLine(l)"><AppIcon name="trash" :size="17" /></button>
+              <button type="button" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger-700 hover:bg-danger-50" :aria-label="`ลบ ${itemOf(l)?.name}`" @click="removeLine(l)"><AppIcon name="trash" :size="17" /></button>
             </li>
           </ul>
 
