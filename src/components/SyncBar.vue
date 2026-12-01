@@ -29,7 +29,10 @@ const show = computed(() => supabaseEnabled && (legacyShow.value || notices.valu
 </script>
 
 <template>
-  <div v-if="show" class="sticky top-14 z-10 text-sm" data-sync-bar>
+  <div v-if="show">
+    <!-- spacer: จองพื้นที่ใต้แถบบนไว้ก่อน แถบจะไม่ถูกดันไปทับเนื้อหาของหน้า -->
+    <div class="h-14" aria-hidden="true"></div>
+    <div class="sticky top-14 z-10 text-sm" data-sync-bar>
     <div v-if="notices.length" class="head-safe flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-danger-700 px-4 py-2 text-white" role="status" data-queued-notice>
       <span>ส่งเข้าคิวผู้จัดการแล้ว: {{ noticeCodes }}<span class="hidden sm:inline"> · ผู้จัดการจะตรวจก่อนส่งซ้ำหรือปิด</span></span>
       <button type="button" class="min-h-11 rounded-full bg-white px-4 text-xs font-semibold text-danger-800" @click="ackQueuedNotices">รับทราบ</button>
@@ -47,5 +50,6 @@ const show = computed(() => supabaseEnabled && (legacyShow.value || notices.valu
       <div v-else-if="sum.state === 'idle' && rtDown" class="bg-warning-700 px-4 py-1.5 text-center text-xs text-white" role="status" data-rt-down>ข้อมูลสดขาดการเชื่อมต่อ — ระบบดึงข้อมูลใหม่ทุก 45 วินาทีแทน และจะเชื่อมต่อใหม่เอง</div>
       <div v-else class="flex items-center justify-center gap-2 bg-stone-800 px-4 py-1.5 text-xs text-white" role="status"><span class="brand-ring on-brand" aria-hidden="true"></span>{{ sum.state === 'saving' ? 'กำลังบันทึกขึ้นเซิร์ฟเวอร์…' : 'รอบันทึก…' }}</div>
     </template>
+    </div>
   </div>
 </template>
