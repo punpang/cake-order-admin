@@ -79,7 +79,7 @@ function refresh() {
 
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
       <!-- การเข้าชมหน้าเว็บลูกค้า (ข้อมูลประกอบ ไว้ท้าย · ยังไม่มีข้อมูลย่อเหลือบรรทัดเดียว) -->
-      <section class="card order-5 rounded-2xl" :class="views ? 'space-y-3' : 'py-3'">
+      <section class="card order-5 rounded-2xl xl:col-span-3" :class="views ? 'space-y-3' : 'py-3'">
         <h2 class="text-sm font-semibold text-stone-700">การเข้าชมหน้าเว็บลูกค้า</h2>
         <template v-if="views">
           <div class="flex items-end gap-6">
@@ -97,7 +97,7 @@ function refresh() {
       </section>
 
       <!-- ลูกค้าในเพจ (Facebook) -->
-      <section class="card order-4 space-y-3 rounded-2xl">
+      <section class="card order-4 space-y-3 rounded-2xl xl:order-3">
         <h2 class="text-sm font-semibold text-stone-700">ลูกค้าในเพจ (ทักแชท Facebook)</h2>
         <template v-if="d.chats">
           <div><div class="text-xs text-stone-500">ทั้งหมด</div><div class="text-3xl font-semibold text-stone-900">{{ d.chats.facebookTotal }}</div></div>
@@ -131,7 +131,7 @@ function refresh() {
       </section>
 
       <!-- งานค้าง -->
-      <section class="card order-3 space-y-3 rounded-2xl md:col-span-2 xl:col-span-3">
+      <section class="card order-3 space-y-3 rounded-2xl md:col-span-2 xl:col-span-3 xl:order-4">
         <h2 class="text-sm font-semibold text-stone-700">งานค้างที่ต้องตรวจ</h2>
         <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
           <li v-for="r in pendingRows" :key="r.key" class="rounded-xl p-3" :class="r.n > 0 ? 'bg-warning-50 text-warning-800' : 'bg-stone-50 text-stone-500'">
