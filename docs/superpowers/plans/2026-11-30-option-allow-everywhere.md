@@ -1,5 +1,7 @@
 # ตัวเลือกกำหนดได้ว่าใช้ร่วมกับตัวเลือกย่อยไหนได้บ้าง Implementation Plan
 
+**สถานะ:** ทำแล้วบน main (#269, #270) · เทสต์ Node ของ Task 1–3 ผ่านบน main · Task 4 (ข้อความกติกาสองทาง) และ Task 6 (e2e) ยังไม่ได้ยืนยันบนหน้าจอ
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** ทำให้ตัวเลือกทุกตัวตั้ง `allow` ได้ (เลือกตัวเลือกย่อยของกลุ่มอื่นที่ใช้ร่วมได้) จากหน้า "ตัวเลือก + ราคา" โดยใช้กติกาที่ตรวจอยู่แล้วใน `allowedBy`
@@ -16,7 +18,7 @@
 - ไม่เปลี่ยนรูปแบบข้อมูล `option.allow[groupId] = [optionId, ...]`
 - ไม่เปลี่ยนราคา ส่วนลด บันเดิ้ล และ `forces`
 - ไม่แก้ออร์เดอร์ที่บันทึกแล้ว
-- งบ bundle ต่อไฟล์ 168 KB และรวม 949 KB ถ้าเกินต้องขออนุมัติก่อน
+- งบ bundle ต่อไฟล์ 168 KB และรวม 953 KB (ตาม `scripts/bundle-budget.mjs`) ถ้าเกินต้องขออนุมัติก่อน
 
 ## Review Focus
 
