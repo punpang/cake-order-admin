@@ -34,12 +34,26 @@ t('ป้ายทุกช่องที่ผูกกับ v-model ต้�
 })
 
 t('การลบกล่อง ขั้นน้ำหนัก และบัญชีรับชำระต้องผ่าน confirmDel ไม่ลบทันที', () => {
-  assert.match(tpl, /@click="confirmDel\('box' \+ i, \(\) => removeBox\(i\)\)"/)
-  assert.match(tpl, /@click="confirmDel\('step' \+ j, \(\) => removeStep\(j\)\)"/)
+  assert.match(tpl, /@click="confirmDel\(dk\('box', i, st\.parcel\.boxes\.length\), \(\) => removeBox\(i\)\)"/)
+  assert.match(tpl, /@click="confirmDel\(dk\('step', j, st\.parcel\.steps\.length\), \(\) => removeStep\(j\)\)"/)
   assert.match(tpl, /@click="confirmDel\('acc' \+ a\.id, \(\) => removePayAccount\(i\)\)"/)
   assert.doesNotMatch(tpl, /@click="remove(Box|Step|PayAccount)\(/)
   assert.match(script, /function confirmDel\(key, fn\)/)
   assert.match(script, /setTimeout\(\(\) => \(pendingDel\.value = ''\), 4000\)/)
+})
+
+t('ช่วงปิดร้านแต่ละแถวมี id ไม่ซ้ำกัน', () => {
+  assert.doesNotMatch(tpl, /id="f-h-(from|to)"/)
+  assert.match(tpl, /:id="'f-h-from-' \+ i"/)
+  assert.match(tpl, /:id="'f-h-to-' \+ i"/)
+})
+
+t('ข้อความผิดพลาดพาไปแท็บที่มีช่องนั้น และยกเลิกตัวจับเวลาตอนหน้าปิด', () => {
+  assert.match(script, /tab\.value = 'order', error\.value = /)
+  assert.match(script, /tab\.value = 'money', error\.value = /)
+  assert.match(script, /tab\.value = 'ship', error\.value = /)
+  assert.match(script, /onBeforeUnmount\(\(\) => clearTimeout\(delTimer\)\)/)
+  assert.match(script, /const dk = \(kind, i, n\)/)
 })
 
 t('แถบบันทึกระบุขอบเขต และซ่อนในแท็บสลิป', () => {
@@ -50,11 +64,13 @@ t('แถบบันทึกระบุขอบเขต และซ่อ�
 t('ฟอร์มหลักกับสลิปติดตามการแก้ไขแยกกัน และไม่ใช้ guard ของ ManageShell', () => {
   assert.match(tpl, /<ManageShell narrow title="ตั้งค่าร้าน" :toolbar="false">/)
   assert.doesNotMatch(tpl, /<ManageShell[^>]*\bguard\b/)
-  assert.match(tpl, /@input="mainDirty = true" @change="mainDirty = true"/)
-  assert.match(tpl, /@input="slipDirty = true" @change="slipDirty = true"/)
+  assert.doesNotMatch(tpl, /@input="mainDirty|@change="mainDirty|@input="slipDirty|@change="slipDirty/)
+  assert.match(script, /const snapOf = \(o\) => JSON\.stringify\(o\)/)
+  assert.match(script, /const mainDirty = computed\(\(\) => snapOf\(st\) !== savedMain\.value\)/)
+  assert.match(script, /const slipDirty = computed\(\(\) => snapOf\(sq\) !== savedSlip\.value\)/)
   assert.match(script, /useLeaveGuard\(\(\) => mainDirty\.value \|\| slipDirty\.value\)/)
-  assert.match(script, /mainDirty\.value = false\n/)
-  assert.match(script, /slipDirty\.value = false\n/)
+  assert.match(script, /savedMain\.value = snapOf\(st\)\n/)
+  assert.match(script, /savedSlip\.value = snapOf\(sq\)\n/)
 })
 
 if (fail) { console.log(`\n${fail} ไม่ผ่าน`); process.exit(1) }

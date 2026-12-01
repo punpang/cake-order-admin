@@ -2,7 +2,7 @@
 import ThaiDateField from '../../components/ThaiDateField.vue'
 import MoneyInput from '../../components/MoneyInput.vue'
 import { validTaxId, validBranch } from '../../lib/acct/taxid'
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { db, saveShopSettings, saveSlipQrSettings, pickupSlots } from '../../data/store'
 import { customerScale, CUSTOMER_WARN_AT } from '../../lib/customersSync'
 import { toDateStr, money } from '../../lib/format'
@@ -78,18 +78,17 @@ const SHOP_TABS = [
   { key: 'slip', label: 'สลิป' },
 ]
 const tab = ref('order')
-const mainDirty = ref(false)
-const slipDirty = ref(false)
-useLeaveGuard(() => mainDirty.value || slipDirty.value)
 // ลบแบบยืนยันสองขั้น: กดครั้งแรกเปลี่ยนเป็น "ยืนยัน" ถ้าไม่กดซ้ำภายใน 4 วินาทีจะยกเลิกเอง
 const pendingDel = ref('')
 let delTimer = 0
+const dk = (kind, i, n) => `${kind}${i}:${n}`
 function confirmDel(key, fn) {
   clearTimeout(delTimer)
   if (pendingDel.value === key) { pendingDel.value = ''; return fn() }
   pendingDel.value = key
   delTimer = setTimeout(() => (pendingDel.value = ''), 4000)
 }
+onBeforeUnmount(() => clearTimeout(delTimer))
 const error = ref('')
 const saved = ref(false)
 const STEPS = [15, 30, 60]
@@ -99,14 +98,21 @@ const num = (v) => Number(v) >= 0 && v !== ''
 const ocrOf = (q) => ({ wai: q.ocr?.wai === true, claude: (q.ocr?.claude ?? q.ocr?.enabled) === true })
 const acOf = (q) => ({ enabled: q.autoConfirm?.enabled === true, days: q.autoConfirm?.days ?? 3 })
 const sq = reactive({ ...JSON.parse(JSON.stringify(db.slipQr)), ocr: ocrOf(db.slipQr), autoConfirm: acOf(db.slipQr) })
+// ค่าที่บันทึกแล้วของแต่ละฟอร์ม · ต่างจากค่าปัจจุบัน = มีการแก้ไขที่ยังไม่บันทึก (รวมสวิตช์ ชิป และปุ่มทุกตัว)
+const snapOf = (o) => JSON.stringify(o)
+const savedMain = ref(snapOf(st))
+const savedSlip = ref(snapOf(sq))
+const mainDirty = computed(() => snapOf(st) !== savedMain.value)
+const slipDirty = computed(() => snapOf(sq) !== savedSlip.value)
+useLeaveGuard(() => mainDirty.value || slipDirty.value)
 const slipErr = ref('')
 const slipSaved = ref(false)
 function saveSlip() {
   const r = saveSlipQrSettings(sq)
   if (r?.error) return (slipErr.value = r.error)
   slipErr.value = ''
-  slipDirty.value = false
   Object.assign(sq, { ...JSON.parse(JSON.stringify(db.slipQr)), ocr: ocrOf(db.slipQr), autoConfirm: acOf(db.slipQr) })
+  savedSlip.value = snapOf(sq)
   slipSaved.value = true
   setTimeout(() => (slipSaved.value = false), 1500)
 }
@@ -117,35 +123,35 @@ const removePayAccount = (i) => st.payment.accounts.splice(i, 1)
 function setBank(a, code) { a.bankCode = code; a.bankName = bankByCode(code)?.name || '' }
 
 function save() {
-  if (!st.open || !st.close || st.close <= st.open) return (error.value = 'เวลาปิดต้องหลังเวลาเปิด')
-  if (!(Number(st.slotMinutes) >= 5)) return (error.value = 'ช่วงเวลาต้องอย่างน้อย 5 นาที')
-  if (!(Number(st.dailyOrderCap) >= 0 && Number.isInteger(Number(st.dailyOrderCap)) && Number(st.dailyOrderCap) <= 9999)) return (error.value = 'จำนวนออเดอร์สูงสุดต่อวันต้องเป็นจำนวนเต็ม 0–9999')
-  if (st.customerLazy && !serverScheduled.value) return (error.value = 'โหมดโหลดลูกค้าเฉพาะที่ใช้: ต้องให้เซิร์ฟเวอร์ส่งเตือนตามเวลาก่อน')
-  if (!(Number.isInteger(Number(st.chatAutoHideHours)) && Number(st.chatAutoHideHours) >= 0 && Number(st.chatAutoHideHours) <= 720)) return (error.value = 'ซ่อนแชทอัตโนมัติ: กรอก 0–720 ชั่วโมง (0 = ไม่ซ่อน)')
-  if (![st.leadPickup, st.leadDelivery, st.birthdayDays].every(num)) return (error.value = 'กรอกตัวเลขตั้งแต่ 0 ขึ้นไป')
+  if (!st.open || !st.close || st.close <= st.open) return (tab.value = 'order', error.value = 'เวลาปิดต้องหลังเวลาเปิด')
+  if (!(Number(st.slotMinutes) >= 5)) return (tab.value = 'order', error.value = 'ช่วงเวลาต้องอย่างน้อย 5 นาที')
+  if (!(Number(st.dailyOrderCap) >= 0 && Number.isInteger(Number(st.dailyOrderCap)) && Number(st.dailyOrderCap) <= 9999)) return (tab.value = 'order', error.value = 'จำนวนออเดอร์สูงสุดต่อวันต้องเป็นจำนวนเต็ม 0–9999')
+  if (st.customerLazy && !serverScheduled.value) return (tab.value = 'order', error.value = 'โหมดโหลดลูกค้าเฉพาะที่ใช้: ต้องให้เซิร์ฟเวอร์ส่งเตือนตามเวลาก่อน')
+  if (!(Number.isInteger(Number(st.chatAutoHideHours)) && Number(st.chatAutoHideHours) >= 0 && Number(st.chatAutoHideHours) <= 720)) return (tab.value = 'order', error.value = 'ซ่อนแชทอัตโนมัติ: กรอก 0–720 ชั่วโมง (0 = ไม่ซ่อน)')
+  if (![st.leadPickup, st.leadDelivery, st.birthdayDays].every(num)) return (tab.value = 'order', error.value = 'กรอกตัวเลขตั้งแต่ 0 ขึ้นไป')
   const mcCode = String(st.merchantCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
-  if (mcCode && !/^[A-Z0-9]{6,20}$/.test(mcCode)) return (error.value = 'รหัสร้านค้าต้องเป็นตัวอักษรหรือตัวเลข 6–20 ตัว (เว้นว่างถ้าไม่ตรวจสลิป)')
-  if (!(Number.isInteger(st.lineRetentionDays) && st.lineRetentionDays >= 7 && st.lineRetentionDays <= 365)) return (error.value = 'เก็บข้อความ LINE ได้ 7–365 วัน')
-  if (!(st.dueSoonHours >= 1 && st.dueSoonHours <= 12) || !(st.pointsExpireDays >= 1 && st.pointsExpireDays <= 90) || !(st.installmentAlertDays >= 0 && st.installmentAlertDays <= 30)) return (error.value = 'ตรวจเวลาแจ้งเตือน (งานใกล้เวลา 1–12 ชม. · คะแนนหมดอายุ 1–90 วัน · ผ่อนชำระ 0–30 วัน)')
-  if (!(Number(st.payDueMin) >= 1) || Number(st.payDueMin) > 10080) return (error.value = 'กำหนดชำระเริ่มต้นต้องอยู่ระหว่าง 1–10080 นาที')
-  if (!(Number(st.posQrExpireMin) >= 1) || Number(st.posQrExpireMin) > 60) return (error.value = 'QR หน้าร้าน (POS) หมดอายุต้องอยู่ระหว่าง 1–60 นาที')
-  if (!(Number(st.orderAutoPayDaysBefore) >= 0) || Number(st.orderAutoPayDaysBefore) > 30) return (error.value = 'ยืนยันออเดอร์อัตโนมัติ: ชำระก่อนวันนัดได้ 0–30 วัน')
+  if (mcCode && !/^[A-Z0-9]{6,20}$/.test(mcCode)) return (tab.value = 'money', error.value = 'รหัสร้านค้าต้องเป็นตัวอักษรหรือตัวเลข 6–20 ตัว (เว้นว่างถ้าไม่ตรวจสลิป)')
+  if (!(Number.isInteger(st.lineRetentionDays) && st.lineRetentionDays >= 7 && st.lineRetentionDays <= 365)) return (tab.value = 'notify', error.value = 'เก็บข้อความ LINE ได้ 7–365 วัน')
+  if (!(st.dueSoonHours >= 1 && st.dueSoonHours <= 12) || !(st.pointsExpireDays >= 1 && st.pointsExpireDays <= 90) || !(st.installmentAlertDays >= 0 && st.installmentAlertDays <= 30)) return (tab.value = 'notify', error.value = 'ตรวจเวลาแจ้งเตือน (งานใกล้เวลา 1–12 ชม. · คะแนนหมดอายุ 1–90 วัน · ผ่อนชำระ 0–30 วัน)')
+  if (!(Number(st.payDueMin) >= 1) || Number(st.payDueMin) > 10080) return (tab.value = 'money', error.value = 'กำหนดชำระเริ่มต้นต้องอยู่ระหว่าง 1–10080 นาที')
+  if (!(Number(st.posQrExpireMin) >= 1) || Number(st.posQrExpireMin) > 60) return (tab.value = 'money', error.value = 'QR หน้าร้าน (POS) หมดอายุต้องอยู่ระหว่าง 1–60 นาที')
+  if (!(Number(st.orderAutoPayDaysBefore) >= 0) || Number(st.orderAutoPayDaysBefore) > 30) return (tab.value = 'money', error.value = 'ยืนยันออเดอร์อัตโนมัติ: ชำระก่อนวันนัดได้ 0–30 วัน')
   const pr = st.payDueRule
-  if (!(Number(pr.hoursBefore) >= 1 && Number(pr.hoursBefore) <= 720) || !(Number(pr.daysBefore) >= 0 && Number(pr.daysBefore) <= 30) || !hm.test(pr.atTime) || !hm.test(st.payReminderTime)) return (error.value = 'ตรวจค่ากำหนดชำระตามนัด / เวลาเตือน (ชม. 1–720, วัน 0–30, เวลา HH:mm)')
-  if (!num(st.depositPercent) || Number(st.depositPercent) > 100) return (error.value = 'มัดจำต้องอยู่ระหว่าง 0–100%')
+  if (!(Number(pr.hoursBefore) >= 1 && Number(pr.hoursBefore) <= 720) || !(Number(pr.daysBefore) >= 0 && Number(pr.daysBefore) <= 30) || !hm.test(pr.atTime) || !hm.test(st.payReminderTime)) return (tab.value = 'money', error.value = 'ตรวจค่ากำหนดชำระตามนัด / เวลาเตือน (ชม. 1–720, วัน 0–30, เวลา HH:mm)')
+  if (!num(st.depositPercent) || Number(st.depositPercent) > 100) return (tab.value = 'money', error.value = 'มัดจำต้องอยู่ระหว่าง 0–100%')
   const v = st.vat
-  if (v.enabled && !(Number(v.rate) > 0 && Number(v.rate) <= 100)) return (error.value = 'อัตรา VAT ต้องอยู่ระหว่าง 0–100%')
-  if (String(v.taxId || '').replace(/\D/g, '').length && !validTaxId(String(v.taxId).replace(/\D/g, ''))) return (error.value = 'เลขประจำตัวผู้เสียภาษีไม่ถูกต้อง (13 หลัก ตรวจตัวเลขท้าย)')
-  if (v.branch && !validBranch(v.branch)) return (error.value = 'สาขาต้อง 5 หลัก (สำนักงานใหญ่ 00000)')
-  { const cr = cleanClosures(st.closures); if (cr.error) return (error.value = cr.error) }
-  for (const a of st.payment.accounts) { const e = validatePayAccount(a); if (e) return (error.value = e) }
+  if (v.enabled && !(Number(v.rate) > 0 && Number(v.rate) <= 100)) return (tab.value = 'money', error.value = 'อัตรา VAT ต้องอยู่ระหว่าง 0–100%')
+  if (String(v.taxId || '').replace(/\D/g, '').length && !validTaxId(String(v.taxId).replace(/\D/g, ''))) return (tab.value = 'money', error.value = 'เลขประจำตัวผู้เสียภาษีไม่ถูกต้อง (13 หลัก ตรวจตัวเลขท้าย)')
+  if (v.branch && !validBranch(v.branch)) return (tab.value = 'money', error.value = 'สาขาต้อง 5 หลัก (สำนักงานใหญ่ 00000)')
+  { const cr = cleanClosures(st.closures); if (cr.error) return (tab.value = 'order', error.value = cr.error) }
+  for (const a of st.payment.accounts) { const e = validatePayAccount(a); if (e) return (tab.value = 'money', error.value = e) }
   const pe = parcelConfigError(parcelLib.value)
-  if (pe) return (error.value = pe)
+  if (pe) return (tab.value = 'ship', error.value = pe)
   error.value = ''
   const sr = saveShopSettings({ ...st, parcel: cleanParcelConfig(parcelLib.value) })
   if (sr?.error) return (error.value = sr.error)
   Object.assign(st, db.shop, { parcel: cloneParcel(db.shop.parcel), cashService: cashSettingsOf(db.shop), vat: { ...db.shop.vat }, payDueRule: { ...db.shop.payDueRule }, delivery: { ...db.shop.delivery }, payment: clonePayment(db.shop.payment), closures: JSON.parse(JSON.stringify(db.shop.closures)) })
-  mainDirty.value = false
+  savedMain.value = snapOf(st)
   saved.value = true
   setTimeout(() => (saved.value = false), 1500)
 }
@@ -158,7 +164,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
     <nav aria-label="หมวดการตั้งค่าร้าน" class="sticky top-14 z-10 -mx-4 mb-4 flex gap-2 overflow-x-auto bg-stone-50/95 px-4 py-2 backdrop-blur sm:mx-0 sm:px-0">
       <button v-for="g in SHOP_TABS" :key="g.key" type="button" class="chip shrink-0" :class="tab === g.key ? 'chip-on' : 'chip-off'" :aria-pressed="tab === g.key" @click="tab = g.key">{{ g.label }}</button>
     </nav>
-    <div @input="mainDirty = true" @change="mainDirty = true">
+    <div>
     <section class="card mb-4" v-show="tab === 'order'">
       <label class="label">หมวดที่ต้องเตรียม (ขึ้นคิว "คิว" ใน POS) <span class="font-normal text-stone-400">ว่าง = ไม่ใช้คิว</span></label>
       <div v-if="prepCats.length" class="flex flex-wrap gap-2">
@@ -231,7 +237,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
         <div class="mt-3 mb-1.5 flex items-center justify-between"><div class="label mb-0">ปิดบางช่วงเวลาในวัน (เช่น พักเที่ยง)</div><button type="button" class="text-sm text-brand-700 underline" :disabled="st.closures.hours.length >= MAX_ROWS" @click="addHours">+ เพิ่ม</button></div>
         <div v-for="(h, i) in st.closures.hours" :key="h.id" class="mb-2 space-y-2 rounded-xl border border-stone-200/70 p-2.5">
           <div class="flex flex-wrap gap-1"><button v-for="d in DOWS" :key="d" type="button" class="chip h-8 px-2.5 text-xs" :class="h.days.includes(d) ? 'chip-on' : 'chip-off'" @click="flip(h.days, d)">{{ DOW_NAMES[d].slice(0, 3) }}</button><span class="self-center text-xs text-stone-400">{{ h.days.length ? '' : 'ไม่เลือก = ทุกวัน' }}</span></div>
-          <div class="grid grid-cols-2 gap-2"><div><label class="label" for="f-h-from">เริ่มปิด</label><input id="f-h-from" v-model="h.from" type="time" class="input h-10" :aria-label="`เวลาเริ่มปิด ${i + 1}`" /></div><div><label class="label" for="f-h-to">เปิดอีกครั้ง</label><input id="f-h-to" v-model="h.to" type="time" class="input h-10" :aria-label="`เวลาเปิดอีกครั้ง ${i + 1}`" /></div></div>
+          <div class="grid grid-cols-2 gap-2"><div><label class="label" :for="'f-h-from-' + i">เริ่มปิด</label><input :id="'f-h-from-' + i" v-model="h.from" type="time" class="input h-10" :aria-label="`เวลาเริ่มปิด ${i + 1}`" /></div><div><label class="label" :for="'f-h-to-' + i">เปิดอีกครั้ง</label><input :id="'f-h-to-' + i" v-model="h.to" type="time" class="input h-10" :aria-label="`เวลาเปิดอีกครั้ง ${i + 1}`" /></div></div>
           <div class="flex gap-2"><input v-model="h.reason" class="input h-10 min-w-0 flex-1" maxlength="80" placeholder="เหตุผล (เช่น พักเที่ยง)" :aria-label="`เหตุผลปิดช่วงเวลา ${i + 1}`" /><button type="button" class="btn-danger h-10 px-3" :aria-label="`ลบช่วงเวลาปิด ${i + 1}`" @click="st.closures.hours.splice(i, 1)"><AppIcon name="trash" :size="16" /></button></div>
         </div>
         <ul v-if="closureLines.length" class="mt-3 space-y-0.5 rounded-xl bg-stone-50 p-3 text-xs text-stone-600" aria-label="สรุปวัน-เวลาปิดร้าน"><li v-for="(l, i) in closureLines" :key="i">• {{ l }}</li></ul>
@@ -350,7 +356,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
               <input v-model="b.boxG" type="text" inputmode="numeric" class="input" aria-label="น้ำหนักกล่อง (กรัม)" placeholder="น้ำหนักกล่อง (กรัม)" />
               <input v-model="b.price" type="text" inputmode="decimal" class="input" aria-label="ราคากล่อง (บาท)" placeholder="ราคากล่อง (บาท)" />
             </div>
-            <button type="button" class="btn-danger h-9 px-3 text-sm" @click="confirmDel('box' + i, () => removeBox(i))"><AppIcon name="trash" :size="14" /> {{ pendingDel === 'box' + i ? 'กดอีกครั้งเพื่อลบ' : 'ลบกล่อง' }}</button>
+            <button type="button" class="btn-danger h-9 px-3 text-sm" @click="confirmDel(dk('box', i, st.parcel.boxes.length), () => removeBox(i))"><AppIcon name="trash" :size="14" /> {{ pendingDel === dk('box', i, st.parcel.boxes.length) ? 'กดอีกครั้งเพื่อลบ' : 'ลบกล่อง' }}</button>
           </div>
           <button type="button" class="btn-soft h-9 px-3 text-sm" @click="addBox"><AppIcon name="plus" :size="14" /> เพิ่มกล่อง</button>
         </div>
@@ -367,7 +373,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
                   <th v-for="(s, j) in st.parcel.steps" :key="j" class="px-1 py-1 font-normal">
                     <div class="flex items-center gap-1">
                       <input v-model="st.parcel.steps[j]" type="text" inputmode="numeric" class="input h-9 w-24" :aria-label="`น้ำหนักไม่เกิน ขั้นที่ ${j + 1} (กรัม)`" placeholder="กรัม" />
-                      <button type="button" class="btn-danger h-9 shrink-0 px-2" :aria-label="pendingDel === 'step' + j ? `ยืนยันลบขั้นที่ ${j + 1} ราคาของ ${st.parcel.boxes.length} กล่องจะหาย` : `ลบขั้นที่ ${j + 1}`" @click="confirmDel('step' + j, () => removeStep(j))"><AppIcon name="trash" :size="14" /></button>
+                      <button type="button" class="btn-danger h-9 shrink-0 px-2" :aria-label="pendingDel === dk('step', j, st.parcel.steps.length) ? `ยืนยันลบขั้นที่ ${j + 1} ราคาของ ${st.parcel.boxes.length} กล่องจะหาย` : `ลบขั้นที่ ${j + 1}`" @click="confirmDel(dk('step', j, st.parcel.steps.length), () => removeStep(j))"><AppIcon name="trash" :size="14" /></button>
                     </div>
                   </th>
                   <th class="px-2 py-1"><button type="button" class="btn-soft h-9 px-3 text-sm" @click="addStep"><AppIcon name="plus" :size="14" /> ขั้น</button></th>
@@ -410,7 +416,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
       </div>
       <p v-if="tab === 'order'" class="text-xs text-stone-500">ตัวอย่างพรุ่งนี้: {{ pickupSlots(tomorrow).join(', ') }}</p>
     </div>
-    <section class="card space-y-4" v-show="tab === 'slip'" @input="slipDirty = true" @change="slipDirty = true">
+    <section class="card space-y-4" v-show="tab === 'slip'">
       <div class="card-title mb-0"><AppIcon name="image" class="text-brand-600" /> สลิปในแชท (QR)</div>
       <p class="text-sm text-stone-600">ลูกค้าส่งรูปสลิปโอนในแชท ระบบอ่าน QR ของสลิปเพื่อจับคู่ออร์เดอร์ · ยอดรอพนักงานตรวจก่อนยืนยันเสมอ (ยกเว้นเปิดยืนยันสลิปอัตโนมัติ)</p>
       <AppSwitch v-model="sq.enabled" label="ตรวจสลิปในแชท" class="flex" />
