@@ -187,9 +187,6 @@ function logout() {
         <p class="text-xs text-stone-500">สวัสดี</p>
         <h1 class="truncate text-[22px] leading-tight text-stone-900">{{ me.name }}</h1>
       </div>
-      <button type="button" class="shrink-0 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-brand-800 transition hover:bg-brand-100" @click="switchTab('rewards')">
-        {{ num(me.points) }} คะแนน
-      </button>
     </section>
 
     <!-- สมาชิก: การ์ดบัตร แตะเพื่อพลิกไปแสดงบาร์โค้ดให้พนักงานสแกน -->
@@ -213,7 +210,7 @@ function logout() {
     <p v-if="msg" role="status" class="flex items-center gap-2 rounded-2xl bg-success-50 px-4 py-3 text-sm text-success-800"><AppIcon name="check" :size="16" /> {{ msg }}</p>
 
     <!-- ข้อมูล -->
-    <div v-if="tab === 'profile'" class="space-y-4 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">
+    <div v-if="tab === 'profile'" class="space-y-4 md:grid md:grid-cols-2 md:items-stretch md:gap-4 md:space-y-0">
       <section v-if="lineInfo" class="card space-y-3" aria-labelledby="acct-line">
         <h2 id="acct-line" class="card-title">LINE</h2>
         <p class="text-sm text-stone-600">{{ lineInfo.linked ? `เชื่อมกับ LINE แล้ว${lineInfo.displayName ? ` (${lineInfo.displayName})` : ''}` : 'ยังไม่ได้เชื่อมกับ LINE' }}</p>
@@ -221,7 +218,7 @@ function logout() {
         <p v-if="lineMsg" role="status" class="text-sm text-success-800">{{ lineMsg }}</p>
         <button v-if="lineInfo.linked" type="button" class="btn-outline w-full" :disabled="lineBusy" @click="unlinkLine">{{ lineBusy ? 'กำลังยกเลิก…' : 'ยกเลิกการเชื่อม LINE' }}</button>
       </section>
-      <form class="card space-y-5" aria-labelledby="acct-personal" @submit.prevent="saveProfile">
+      <form class="card h-full space-y-5" aria-labelledby="acct-personal" @submit.prevent="saveProfile">
         <h2 id="acct-personal" class="card-title">ข้อมูลส่วนตัว</h2>
         <div>
           <label class="label" for="acct-name">ชื่อ</label>
@@ -352,7 +349,7 @@ function logout() {
         </button>
       </section>
 
-      <section class="card space-y-3 border border-danger-100" aria-labelledby="acct-delete">
+      <section class="card space-y-3 border-2 border-danger-200 bg-danger-50/40" aria-labelledby="acct-delete">
         <h2 id="acct-delete" class="card-title flex items-center gap-2"><AppIcon name="shield" :size="16" /> ขอลบข้อมูลของฉัน</h2>
         <p class="text-sm text-stone-600">เมื่อร้านอนุมัติ ร้านจะลบชื่อ เบอร์โทร และ Facebook ที่ผูกไว้ บัญชีและ PIN แชท คะแนน/คูปอง รีวิว และรายละเอียดส่วนตัวในออร์เดอร์ (ที่อยู่ วันเกิด รูปอ้างอิง สลิป ข้อความบนเค้ก)</p>
         <p class="text-sm text-stone-600">ร้านจะเก็บ <b>ออร์เดอร์และการชำระเงินแบบไม่ระบุตัวตน</b> เพื่อเป็นหลักฐานทางบัญชี · ลบได้เมื่อไม่มีออร์เดอร์ที่ยังไม่จบหรือยอดค้างชำระ</p>
