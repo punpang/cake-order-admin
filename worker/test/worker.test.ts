@@ -95,6 +95,33 @@ Deno.test('svc/delete: ลบไฟล์ที่ระบุทันที �
   assertEquals([...env.FILES_PRIVATE.objs.keys()], ['o1/b.png'])
 })
 
+Deno.test('svc/delete: ไฟล์ที่ออร์เดอร์ยังอ้างอิงอยู่ไม่ถูกลบ (ตอบ 409 พร้อม refused) ไฟล์อื่นในคำขอเดียวกันยังถูกลบ', async () => {
+  const orderRow = { id: 'o9', code: 'A9', status: 'payment_reported', updated_at: new Date().toISOString(), data: { payments: [{ slip: 'r2://private/o9/slip.png' }] } }
+  globalThis.fetch = (async (input: any) => {
+    const url = String(input)
+    if (url.includes('/rest/v1/punpang_orders')) return new Response(JSON.stringify([orderRow]), { status: 200 })
+    return new Response('[]', { status: 200 })
+  }) as typeof fetch
+  const env = makeEnv()
+  env.FILES_PRIVATE.objs.set('o9/slip.png', { key: 'o9/slip.png', body: PNG, uploaded: new Date() })
+  env.FILES_PRIVATE.objs.set('o8/tmp.png', { key: 'o8/tmp.png', body: PNG, uploaded: new Date() })
+  const r = await worker.fetch(svc('/svc/delete', { headers: bearer, body: JSON.stringify({ keys: ['o9/slip.png', 'o8/tmp.png'] }) }), env)
+  const j = await r.json()
+  assertEquals(r.status, 409)
+  assertEquals(j.deleted, 1)
+  assertEquals(j.refused[0].key, 'o9/slip.png')
+  assertEquals([...env.FILES_PRIVATE.objs.keys()], ['o9/slip.png'])
+})
+
+Deno.test('svc/delete: อ่านออเดอร์ไม่สำเร็จ → ไม่ลบไฟล์เลย (ตอบ 503)', async () => {
+  globalThis.fetch = (async () => new Response('down', { status: 500 })) as typeof fetch
+  const env = makeEnv()
+  env.FILES_PRIVATE.objs.set('o1/a.png', { key: 'o1/a.png', body: PNG, uploaded: new Date() })
+  const r = await worker.fetch(svc('/svc/delete', { headers: bearer, body: JSON.stringify({ keys: ['o1/a.png'] }) }), env)
+  assertEquals(r.status, 503)
+  assert(env.FILES_PRIVATE.objs.has('o1/a.png'))
+})
+
 Deno.test('รูปชุดเทรนเก่าเกิน 30 วันถูกลบถาวร รูปใหม่และไฟล์ของออร์เดอร์ไม่ถูกแตะ และลบรายการ slipTrain ในฐานข้อมูล', async () => {
   stubFetch()
   const env = makeEnv()

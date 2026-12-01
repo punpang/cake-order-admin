@@ -313,8 +313,16 @@ async function svcRoute(req, env, url, path) {
   if (path === '/svc/delete') {
     const body = await req.json().catch(() => ({}))
     const keys = (Array.isArray(body.keys) ? body.keys : []).map(String).filter(validKey).slice(0, 100)
-    if (keys.length) await env.FILES_PRIVATE.delete(keys)
-    return json(req, env, { ok: true, deleted: keys.length })
+    if (!keys.length) return json(req, env, { ok: true, deleted: 0 })
+    // เหมือน /delete: ไฟล์ที่ยังถูกออร์เดอร์อ้างอิงอยู่ไม่ลบ · อ่านออเดอร์ไม่สำเร็จ = ไม่ลบเลย
+    let ords
+    try { ords = await ordersById(env, keys.map((k) => k.split('/')[0]), true) } catch { return json(req, env, { error: 'ตรวจการอ้างอิงไม่สำเร็จ ยังไม่ได้ลบไฟล์' }, 503) }
+    const refusedKeys = keys.filter((k) => referencedIn(ords.get(k.split('/')[0]) || null, k))
+    const toDelete = keys.filter((k) => !refusedKeys.includes(k))
+    if (toDelete.length) await env.FILES_PRIVATE.delete(toDelete)
+    if (!refusedKeys.length) return json(req, env, { ok: true, deleted: toDelete.length })
+    const refused = refusedKeys.map((key) => ({ key, reason: 'ยังถูกอ้างอิงอยู่ในออเดอร์' }))
+    return json(req, env, { ok: false, deleted: toDelete.length, refused }, 409)
   }
   return json(req, env, { error: 'ไม่พบเส้นทาง' }, 404)
 }
