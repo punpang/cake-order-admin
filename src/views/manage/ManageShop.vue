@@ -8,6 +8,7 @@ import { customerScale, CUSTOMER_WARN_AT } from '../../lib/customersSync'
 import { toDateStr, money } from '../../lib/format'
 import { CASH_KINDS, CASH_LABEL, cashSettingsOf } from '../../lib/cashService'
 import { deliveryFee } from '../../lib/delivery'
+import { useLeaveGuard } from '../../lib/leaveGuard'
 import { DEFAULT_PARCEL, EMS_DOMESTIC, cleanParcelConfig, parcelConfigError, parcelFee, hasParcelDims } from '../../lib/parcelShipping'
 import { BANKS, bankByCode } from '../../lib/payFields'
 import { clonePayment, validatePayAccount, newPayAccountId } from '../../lib/payAccounts'
@@ -68,6 +69,27 @@ const sampleFeeText = computed(() => {
   if (!r.ok) return `${item.name}: ${PARCEL_ERR[r.error] || r.error}`
   return `${item.name} 1 ชิ้น รวม ค่าส่ง ${money(r.total)} (ธรรมเนียม ${money(r.fee)} + กล่อง ${money(r.boxPrice)} + ขนส่ง ${money(r.shipping)})`
 })
+// ---- หมวดในหน้า (แท็บ) และการป้องกันการออกโดยไม่บันทึก: ฟอร์มหลักกับสลิปบันทึกแยกกัน จึงติดตามการแก้ไขแยกกัน ----
+const SHOP_TABS = [
+  { key: 'order', label: 'รับออเดอร์' },
+  { key: 'money', label: 'การเงิน' },
+  { key: 'ship', label: 'ค่าส่ง' },
+  { key: 'notify', label: 'แจ้งเตือน' },
+  { key: 'slip', label: 'สลิป' },
+]
+const tab = ref('order')
+const mainDirty = ref(false)
+const slipDirty = ref(false)
+useLeaveGuard(() => mainDirty.value || slipDirty.value)
+// ลบแบบยืนยันสองขั้น: กดครั้งแรกเปลี่ยนเป็น "ยืนยัน" ถ้าไม่กดซ้ำภายใน 4 วินาทีจะยกเลิกเอง
+const pendingDel = ref('')
+let delTimer = 0
+function confirmDel(key, fn) {
+  clearTimeout(delTimer)
+  if (pendingDel.value === key) { pendingDel.value = ''; return fn() }
+  pendingDel.value = key
+  delTimer = setTimeout(() => (pendingDel.value = ''), 4000)
+}
 const error = ref('')
 const saved = ref(false)
 const STEPS = [15, 30, 60]
@@ -83,6 +105,7 @@ function saveSlip() {
   const r = saveSlipQrSettings(sq)
   if (r?.error) return (slipErr.value = r.error)
   slipErr.value = ''
+  slipDirty.value = false
   Object.assign(sq, { ...JSON.parse(JSON.stringify(db.slipQr)), ocr: ocrOf(db.slipQr), autoConfirm: acOf(db.slipQr) })
   slipSaved.value = true
   setTimeout(() => (slipSaved.value = false), 1500)
@@ -122,6 +145,7 @@ function save() {
   const sr = saveShopSettings({ ...st, parcel: cleanParcelConfig(parcelLib.value) })
   if (sr?.error) return (error.value = sr.error)
   Object.assign(st, db.shop, { parcel: cloneParcel(db.shop.parcel), cashService: cashSettingsOf(db.shop), vat: { ...db.shop.vat }, payDueRule: { ...db.shop.payDueRule }, delivery: { ...db.shop.delivery }, payment: clonePayment(db.shop.payment), closures: JSON.parse(JSON.stringify(db.shop.closures)) })
+  mainDirty.value = false
   saved.value = true
   setTimeout(() => (saved.value = false), 1500)
 }
@@ -130,23 +154,27 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
 </script>
 
 <template>
-  <ManageShell narrow guard title="ตั้งค่าร้าน" :toolbar="false">
-    <section class="card mb-4">
+  <ManageShell narrow title="ตั้งค่าร้าน" :toolbar="false">
+    <nav aria-label="หมวดการตั้งค่าร้าน" class="sticky top-14 z-10 -mx-4 mb-4 flex gap-2 overflow-x-auto bg-stone-50/95 px-4 py-2 backdrop-blur sm:mx-0 sm:px-0">
+      <button v-for="g in SHOP_TABS" :key="g.key" type="button" class="chip shrink-0" :class="tab === g.key ? 'chip-on' : 'chip-off'" :aria-pressed="tab === g.key" @click="tab = g.key">{{ g.label }}</button>
+    </nav>
+    <div @input="mainDirty = true" @change="mainDirty = true">
+    <section class="card mb-4" v-show="tab === 'order'">
       <label class="label">หมวดที่ต้องเตรียม (ขึ้นคิว "คิว" ใน POS) <span class="font-normal text-stone-400">ว่าง = ไม่ใช้คิว</span></label>
       <div v-if="prepCats.length" class="flex flex-wrap gap-2">
         <button v-for="c in prepCats" :key="c" type="button" class="chip" :class="st.prepCategories.includes(c) ? 'chip-on' : 'chip-off'" :aria-pressed="st.prepCategories.includes(c)" @click="togglePrep(c)">{{ c }}</button>
       </div>
       <p v-else class="text-sm text-stone-500">ยังไม่มีหมวดสินค้า</p>
     </section>
-    <section class="card mb-4">
-      <label class="label">ชื่อร้าน (แสดงบนใบเสร็จ)</label>
-      <input v-model="st.name" class="input" />
+    <section class="card mb-4" v-show="tab === 'order'">
+      <label class="label" for="f-st-name">ชื่อร้าน (แสดงบนใบเสร็จ)</label>
+      <input id="f-st-name" v-model="st.name" class="input" />
     </section>
-    <section class="card space-y-4">
+    <section class="card space-y-4" v-show="tab === 'order'">
       <div class="card-title mb-0"><AppIcon name="clock" class="text-brand-600" /> เวลานัดรับ</div>
       <div class="grid grid-cols-2 gap-3">
-        <div><label class="label">เวลาเปิด</label><input v-model="st.open" type="time" class="input" /></div>
-        <div><label class="label">เวลาปิด (นัดได้ถึง)</label><input v-model="st.close" type="time" class="input" /></div>
+        <div><label class="label" for="f-st-open">เวลาเปิด</label><input id="f-st-open" v-model="st.open" type="time" class="input" /></div>
+        <div><label class="label" for="f-st-close">เวลาปิด (นัดได้ถึง)</label><input id="f-st-close" v-model="st.close" type="time" class="input" /></div>
       </div>
       <div>
         <div class="label">ห่างกันทุก (นาที)</div>
@@ -178,39 +206,16 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
           <button v-for="h in NEAR" :key="h" type="button" class="chip" :class="Number(st.nearbyHours) === h ? 'chip-on' : 'chip-off'" @click="st.nearbyHours = h">{{ h ? `±${h} ชม.` : 'ทั้งวัน' }}</button>
         </div>
       </div>
-      <div class="border-t border-stone-100 pt-4">
+    </section>
+    <section class="card space-y-4" v-show="tab === 'order'">
+      <div>
         <div class="card-title mb-3"><AppIcon name="cake" class="text-brand-600" /> ตารางผลิต · ต้องเสร็จก่อนนัด (นาที)</div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="label">รับที่ร้าน</label><input v-model.number="st.leadPickup" type="text" v-num min="0" class="input" /></div>
-          <div><label class="label">จัดส่ง</label><input v-model.number="st.leadDelivery" type="text" v-num min="0" class="input" /></div>
+          <div><label class="label" for="f-st-leadPickup">รับที่ร้าน</label><input id="f-st-leadPickup" v-model.number="st.leadPickup" type="text" v-num min="0" class="input" /></div>
+          <div><label class="label" for="f-st-leadDelivery">จัดส่ง</label><input id="f-st-leadDelivery" v-model.number="st.leadDelivery" type="text" v-num min="0" class="input" /></div>
         </div>
       </div>
-      <div class="border-t border-stone-100 pt-4">
-        <div class="card-title mb-3"><AppIcon name="wallet" class="text-brand-600" /> มัดจำ / กำหนดชำระ</div>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="label">มัดจำขั้นต่ำ (%) <span class="font-normal text-stone-400">0 = ไม่ใช้</span></label><input v-model.number="st.depositPercent" type="text" v-num min="0" max="100" class="input" /></div>
-          <div class="col-span-2"><label class="label">กำหนดชำระเริ่มต้นตอนแจ้งยอด (นาที)</label><input v-model.number="st.payDueMin" type="text" v-num min="1" max="10080" class="input" /></div>
-          <div class="col-span-2"><label class="label">QR โอนหน้าร้าน (POS) หมดอายุหลัง (นาที)</label><input v-model.number="st.posQrExpireMin" type="text" v-num min="1" max="60" class="input" /></div>
-          <div class="col-span-2"><AppSwitch v-model="st.posAutoAcceptNow" label="POS: พบรายการโอนแล้วยืนยันทันที (ปิด = รอ 3 นาทีแล้วระบบรับเอง)" class="flex" /></div>
-          <div class="col-span-2"><label class="label">ออร์เดอร์: ชำระก่อนวันนัดกี่วัน แล้วยืนยันอัตโนมัติ <span class="font-normal text-stone-400">หลังจากนั้นพนักงานยืนยันเอง · 0–30 วัน</span></label><input v-model.number="st.orderAutoPayDaysBefore" type="text" v-num min="0" max="30" class="input" /></div>
-          <div><label class="label">ก่อนนัด (ชม.) เริ่มต้น</label><input v-model.number="st.payDueRule.hoursBefore" type="text" v-num min="1" max="720" class="input" /></div>
-          <div><label class="label">ล่วงหน้า (วัน) เริ่มต้น</label><input v-model.number="st.payDueRule.daysBefore" type="text" v-num min="0" max="30" class="input" /></div>
-          <div><label class="label">...ก่อนเวลา</label><input v-model="st.payDueRule.atTime" type="time" class="input" /></div>
-        </div>
-      </div>
-      <div class="border-t border-stone-100 pt-4">
-        <div class="card-title mb-1"><AppIcon name="calendar" class="text-brand-600" /> ตั้งเวลาแจ้งเตือนอัตโนมัติ</div>
-        <p class="mb-3 text-xs text-stone-500">ค่าเริ่มต้นเท่าการทำงานเดิม · เกินกำหนดชำระใช้กำหนดชำระของออร์เดอร์ · ค่าใช้จ่ายประจำตั้งผ่อนผันรายการที่หน้าบัญชี</p>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="label">เตือนชำระ (พรุ่งนี้มีนัด) เวลา</label><input v-model="st.payReminderTime" type="time" class="input" /></div>
-          <div><label class="label">เตือนวันเกิดล่วงหน้า (วัน)</label><input v-model.number="st.birthdayDays" type="text" v-num min="0" class="input" /></div>
-          <div><label class="label">คะแนนใกล้หมดอายุ (วันล่วงหน้า)</label><input v-model.number="st.pointsExpireDays" type="text" v-num min="1" max="90" class="input" /></div>
-          <div><label class="label">งานใกล้เวลาต้องเสร็จ (ชม.)</label><input v-model.number="st.dueSoonHours" type="text" v-num min="1" max="12" class="input" /></div>
-          <div><label class="label">งวดผ่อนชำระ (วันก่อนครบกำหนด)</label><input v-model.number="st.installmentAlertDays" type="text" v-num min="0" max="30" class="input" /></div>
-          <div><label class="label">เก็บข้อความ LINE (วัน, 7–365)</label><input v-model.number="st.lineRetentionDays" type="text" v-num min="7" max="365" class="input" aria-label="เก็บข้อความ LINE กี่วัน" /></div>
-        </div>
-      </div>
-      <div class="border-t border-stone-100 pt-4">
+      <div>
         <div class="card-title mb-1"><AppIcon name="calendar" class="text-brand-600" /> วัน-เวลาปิดร้าน</div>
         <p class="mb-3 text-xs text-stone-500">วัน-เวลานัดที่ตรงช่วงปิดจะเลือกไม่ได้ · ลูกค้ายังแชทและสั่งวัน-เวลาอื่นได้ · บอทแจ้งร้านปิดเมื่อลูกค้าทักครั้งแรกของวัน (ตั้งที่หน้าบอท)</p>
         <div class="label">ปิดประจำสัปดาห์</div>
@@ -226,29 +231,44 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
         <div class="mt-3 mb-1.5 flex items-center justify-between"><div class="label mb-0">ปิดบางช่วงเวลาในวัน (เช่น พักเที่ยง)</div><button type="button" class="text-sm text-brand-700 underline" :disabled="st.closures.hours.length >= MAX_ROWS" @click="addHours">+ เพิ่ม</button></div>
         <div v-for="(h, i) in st.closures.hours" :key="h.id" class="mb-2 space-y-2 rounded-xl border border-stone-200/70 p-2.5">
           <div class="flex flex-wrap gap-1"><button v-for="d in DOWS" :key="d" type="button" class="chip h-8 px-2.5 text-xs" :class="h.days.includes(d) ? 'chip-on' : 'chip-off'" @click="flip(h.days, d)">{{ DOW_NAMES[d].slice(0, 3) }}</button><span class="self-center text-xs text-stone-400">{{ h.days.length ? '' : 'ไม่เลือก = ทุกวัน' }}</span></div>
-          <div class="grid grid-cols-2 gap-2"><div><label class="label">เริ่มปิด</label><input v-model="h.from" type="time" class="input h-10" :aria-label="`เวลาเริ่มปิด ${i + 1}`" /></div><div><label class="label">เปิดอีกครั้ง</label><input v-model="h.to" type="time" class="input h-10" :aria-label="`เวลาเปิดอีกครั้ง ${i + 1}`" /></div></div>
+          <div class="grid grid-cols-2 gap-2"><div><label class="label" for="f-h-from">เริ่มปิด</label><input id="f-h-from" v-model="h.from" type="time" class="input h-10" :aria-label="`เวลาเริ่มปิด ${i + 1}`" /></div><div><label class="label" for="f-h-to">เปิดอีกครั้ง</label><input id="f-h-to" v-model="h.to" type="time" class="input h-10" :aria-label="`เวลาเปิดอีกครั้ง ${i + 1}`" /></div></div>
           <div class="flex gap-2"><input v-model="h.reason" class="input h-10 min-w-0 flex-1" maxlength="80" placeholder="เหตุผล (เช่น พักเที่ยง)" :aria-label="`เหตุผลปิดช่วงเวลา ${i + 1}`" /><button type="button" class="btn-danger h-10 px-3" :aria-label="`ลบช่วงเวลาปิด ${i + 1}`" @click="st.closures.hours.splice(i, 1)"><AppIcon name="trash" :size="16" /></button></div>
         </div>
         <ul v-if="closureLines.length" class="mt-3 space-y-0.5 rounded-xl bg-stone-50 p-3 text-xs text-stone-600" aria-label="สรุปวัน-เวลาปิดร้าน"><li v-for="(l, i) in closureLines" :key="i">• {{ l }}</li></ul>
       </div>
-      <div class="border-t border-stone-100 pt-4">
+    </section>
+    <section class="card space-y-4" v-show="tab === 'money'">
+      <div>
+        <div class="card-title mb-3"><AppIcon name="wallet" class="text-brand-600" /> มัดจำ / กำหนดชำระ</div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label" for="f-st-depositPercent">มัดจำขั้นต่ำ (%) <span class="font-normal text-stone-400">0 = ไม่ใช้</span></label><input id="f-st-depositPercent" v-model.number="st.depositPercent" type="text" v-num min="0" max="100" class="input" /></div>
+          <div class="col-span-2"><label class="label" for="f-st-payDueMin">กำหนดชำระเริ่มต้นตอนแจ้งยอด (นาที)</label><input id="f-st-payDueMin" v-model.number="st.payDueMin" type="text" v-num min="1" max="10080" class="input" /></div>
+          <div class="col-span-2"><label class="label" for="f-st-posQrExpireMin">QR โอนหน้าร้าน (POS) หมดอายุหลัง (นาที)</label><input id="f-st-posQrExpireMin" v-model.number="st.posQrExpireMin" type="text" v-num min="1" max="60" class="input" /></div>
+          <div class="col-span-2"><AppSwitch v-model="st.posAutoAcceptNow" label="POS: พบรายการโอนแล้วยืนยันทันที (ปิด = รอ 3 นาทีแล้วระบบรับเอง)" class="flex" /></div>
+          <div class="col-span-2"><label class="label" for="f-st-orderAutoPayDaysBefore">ออร์เดอร์: ชำระก่อนวันนัดกี่วัน แล้วยืนยันอัตโนมัติ <span class="font-normal text-stone-400">หลังจากนั้นพนักงานยืนยันเอง · 0–30 วัน</span></label><input id="f-st-orderAutoPayDaysBefore" v-model.number="st.orderAutoPayDaysBefore" type="text" v-num min="0" max="30" class="input" /></div>
+          <div><label class="label" for="f-st-payDueRule-hoursBefore">ก่อนนัด (ชม.) เริ่มต้น</label><input id="f-st-payDueRule-hoursBefore" v-model.number="st.payDueRule.hoursBefore" type="text" v-num min="1" max="720" class="input" /></div>
+          <div><label class="label" for="f-st-payDueRule-daysBefore">ล่วงหน้า (วัน) เริ่มต้น</label><input id="f-st-payDueRule-daysBefore" v-model.number="st.payDueRule.daysBefore" type="text" v-num min="0" max="30" class="input" /></div>
+          <div><label class="label" for="f-st-payDueRule-atTime">...ก่อนเวลา</label><input id="f-st-payDueRule-atTime" v-model="st.payDueRule.atTime" type="time" class="input" /></div>
+        </div>
+      </div>
+      <div>
         <div class="card-title mb-3"><AppIcon name="wallet" class="text-brand-600" /> ช่องทางรับชำระ (แสดงให้ลูกค้า)</div>
-        <div class="mb-4 max-w-md"><label class="label">Biller ID (ผู้เรียกเก็บเงิน 15 หลัก) <span class="font-normal text-stone-400">ใช้สร้าง QR พร้อมเพย์แบบ Biller · เว้นว่าง = ไม่มี QR</span></label><input v-model="st.billerId" type="text" inputmode="numeric" maxlength="15" class="input" placeholder="เช่น 010753600010286" /></div>
-        <div class="mb-4 max-w-md"><label class="label">รหัสร้านค้า (ผู้รับชำระ) <span class="font-normal text-stone-400">ใส่ใน QR เป็น Ref 1 และใช้ตรวจสลิป · เว้นว่าง = ไม่มี QR และไม่ตรวจรหัสร้านค้า</span></label><input v-model="st.merchantCode" type="text" class="input" placeholder="เช่น TZ180990HU0322496DX" /></div>
+        <div class="mb-4 max-w-md"><label class="label" for="f-st-billerId">Biller ID (ผู้เรียกเก็บเงิน 15 หลัก) <span class="font-normal text-stone-400">ใช้สร้าง QR พร้อมเพย์แบบ Biller · เว้นว่าง = ไม่มี QR</span></label><input id="f-st-billerId" v-model="st.billerId" type="text" inputmode="numeric" maxlength="15" class="input" placeholder="เช่น 010753600010286" /></div>
+        <div class="mb-4 max-w-md"><label class="label" for="f-st-merchantCode">รหัสร้านค้า (ผู้รับชำระ) <span class="font-normal text-stone-400">ใส่ใน QR เป็น Ref 1 และใช้ตรวจสลิป · เว้นว่าง = ไม่มี QR และไม่ตรวจรหัสร้านค้า</span></label><input id="f-st-merchantCode" v-model="st.merchantCode" type="text" class="input" placeholder="เช่น TZ180990HU0322496DX" /></div>
         <div class="space-y-3">
           <div v-for="(a, i) in st.payment.accounts" :key="a.id" class="space-y-2 rounded-2xl border border-stone-200 bg-white p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-sm font-semibold text-stone-800">{{ a.kind === 'bank' ? 'บัญชีธนาคาร' : 'พร้อมเพย์' }} {{ i + 1 }}</span>
-              <div class="flex items-center gap-3"><AppSwitch v-model="a.show" label="แสดงให้ลูกค้า" /><button type="button" class="btn-outline h-10 px-3 text-sm" @click="removePayAccount(i)">ลบ</button></div>
+              <div class="flex items-center gap-3"><AppSwitch v-model="a.show" label="แสดงให้ลูกค้า" /><button type="button" class="btn-outline h-10 px-3 text-sm" @click="confirmDel('acc' + a.id, () => removePayAccount(i))">{{ pendingDel === 'acc' + a.id ? 'ยืนยัน' : 'ลบ' }}</button></div>
             </div>
             <div v-if="a.kind === 'bank'" class="grid grid-cols-2 gap-2">
               <div class="col-span-2"><label class="label">ธนาคาร</label><select class="input" :value="a.bankCode" @change="setBank(a, $event.target.value)"><option value="">เลือกธนาคาร</option><option v-for="b in BANKS" :key="b.code" :value="b.code">{{ b.name }}</option></select></div>
-              <div class="col-span-2"><label class="label">เลขบัญชี</label><input v-model="a.accountNo" inputmode="numeric" class="input" maxlength="20" /></div>
-              <div class="col-span-2"><label class="label">ชื่อบัญชี</label><input v-model="a.accountName" class="input" maxlength="80" /></div>
+              <div class="col-span-2"><label class="label" :for="'f-pay-' + i + '-accountNo'">เลขบัญชี</label><input :id="'f-pay-' + i + '-accountNo'" v-model="a.accountNo" inputmode="numeric" class="input" maxlength="20" /></div>
+              <div class="col-span-2"><label class="label" :for="'f-pay-' + i + '-accountName'">ชื่อบัญชี</label><input :id="'f-pay-' + i + '-accountName'" v-model="a.accountName" class="input" maxlength="80" /></div>
             </div>
             <div v-else class="grid grid-cols-2 gap-2">
-              <div class="col-span-2"><label class="label">เลขพร้อมเพย์ (เบอร์มือถือ / เลขบัตร / e-Wallet)</label><input v-model="a.promptpayId" inputmode="numeric" class="input" maxlength="15" /></div>
-              <div class="col-span-2"><label class="label">ชื่อบัญชี</label><input v-model="a.accountName" class="input" maxlength="80" /></div>
+              <div class="col-span-2"><label class="label" :for="'f-pay-' + i + '-promptpayId'">เลขพร้อมเพย์ (เบอร์มือถือ / เลขบัตร / e-Wallet)</label><input :id="'f-pay-' + i + '-promptpayId'" v-model="a.promptpayId" inputmode="numeric" class="input" maxlength="15" /></div>
+              <div class="col-span-2"><label class="label" :for="'f-pay-' + i + '-accountName'">ชื่อบัญชี</label><input :id="'f-pay-' + i + '-accountName'" v-model="a.accountName" class="input" maxlength="80" /></div>
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -256,22 +276,64 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
             <button type="button" class="btn-outline h-9 px-3 text-sm" @click="addPayAccount('promptpay')">+ พร้อมเพย์</button>
           </div>
           <p v-if="!st.payment.accounts.length" class="text-xs text-warning-700">ยังไม่มีช่องทางรับชำระ ลูกค้าจะเห็นข้อความให้สอบถามร้าน</p>
-          <div><label class="label">หมายเหตุให้ลูกค้า</label><input v-model="st.payment.note" class="input" maxlength="200" /></div>
+          <div><label class="label" for="f-st-payment-note">หมายเหตุให้ลูกค้า</label><input id="f-st-payment-note" v-model="st.payment.note" class="input" maxlength="200" /></div>
           <p class="text-xs text-stone-500">ลูกค้าจะเห็นเฉพาะบัญชีที่เปิดแสดง · QR พร้อมเพย์สร้างจากพร้อมเพย์ตัวแรกที่เปิดแสดง ตามยอดที่ลูกค้าเลือก</p>
         </div>
       </div>
-      <div class="border-t border-stone-100 pt-4">
+      <div>
+        <div class="card-title mb-3"><AppIcon name="wallet" class="text-brand-600" /> บริการเกี่ยวกับเงิน (ซ่อนเงิน/ดึงเงิน/ซ่อนของ)</div>
+        <p class="mb-3 text-xs text-stone-500">ค่าบริการเป็นรายได้ (บัญชี 4400) · เงินพักที่ลูกค้าฝาก/รับคืนไม่ใช่รายได้ · ราคารวม VAT แล้ว</p>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="col-span-2 sm:col-span-1"><label class="label" for="cash-max-notes">จำนวนธนบัตรสูงสุดต่อครั้ง (0 = ไม่จำกัด)</label><input id="cash-max-notes" v-model.number="st.cashService.maxNotes" type="text" v-num min="0" class="input" /></div>
+        </div>
+        <div v-for="k in CASH_KINDS" :key="k" class="mt-3 space-y-2 rounded-xl border border-stone-200 p-3">
+          <AppSwitch v-model="st.cashService.services[k].show" :label="`เปิดให้บริการ${CASH_LABEL[k]}`" class="flex" />
+          <AppSwitch v-if="st.cashService.services[k].show" v-model="st.cashService.services[k].customer" :label="`ให้ลูกค้าเห็น${CASH_LABEL[k]}`" class="flex" />
+          <div><label class="label" :for="`cash-fee-${k}`">ค่าบริการ{{ CASH_LABEL[k] }} (บาท)</label><MoneyInput :id="`cash-fee-${k}`" v-model.number="st.cashService.services[k].fee" min="0" class="input" /></div>
+          <div v-if="st.cashService.services[k].show"><div class="label">{{ CASH_LABEL[k] }}ใช้กับเค้กแบบไหน</div><CashScopeEditor v-model="st.cashService.services[k].scope" /></div>
+        </div>
+      </div>
+      <div>
+        <div class="card-title mb-3"><AppIcon name="wallet" class="text-brand-600" /> ภาษีมูลค่าเพิ่ม (VAT)</div>
+        <AppSwitch v-model="st.vat.enabled" label="คิด VAT กับออร์เดอร์ใหม่ (ทุกช่องทาง รวม POS)" class="flex" />
+        <template v-if="st.vat.enabled">
+          <div class="mt-3 grid grid-cols-2 gap-3">
+            <div><label class="label" for="f-st-vat-rate">อัตรา (%)</label><MoneyInput id="f-st-vat-rate" v-model="st.vat.rate" class="input" /></div>
+            <div>
+              <div class="label">รูปแบบ</div>
+              <div class="grid grid-cols-2 gap-1 seg-grid">
+                <button v-for="m in [{ v: 'inclusive', l: 'VAT ใน' }, { v: 'exclusive', l: 'VAT นอก' }]" :key="m.v" type="button" class="h-9 rounded-lg text-sm font-medium" :class="st.vat.mode === m.v ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-600'" @click="st.vat.mode = m.v">{{ m.l }}</button>
+              </div>
+            </div>
+          </div>
+          <p class="mt-2 text-xs text-stone-500">
+            <template v-if="st.vat.mode === 'inclusive'">VAT ใน: ราคาที่ตั้งไว้รวม VAT แล้ว ยอดที่ลูกค้าจ่ายไม่เปลี่ยน ระบบแยกแสดงบรรทัด VAT (ยอด × {{ Number(st.vat.rate) || 0 }} ÷ {{ 100 + (Number(st.vat.rate) || 0) }})</template>
+            <template v-else>VAT นอก: บวก VAT {{ Number(st.vat.rate) || 0 }}% เพิ่มท้ายยอด</template>
+            · ฐานภาษี = สินค้า + ค่าส่ง หลังส่วนลดทุกประเภท · เก็บค่าที่ใช้ไว้ในแต่ละออร์เดอร์ (แก้ตั้งค่าแล้วออร์เดอร์เดิมไม่เปลี่ยน) · กำไรในหน้ายอดขายนับก่อน VAT
+          </p>
+          <div class="mt-3 grid gap-3 sm:grid-cols-2">
+            <div><label class="label" for="f-st-vat-legalName">ชื่อผู้เสียภาษี (แสดงบนใบเสร็จ)</label><input id="f-st-vat-legalName" v-model="st.vat.legalName" class="input" maxlength="120" /></div>
+            <div><label class="label" for="f-st-vat-taxId">เลขประจำตัวผู้เสียภาษี 13 หลัก</label><input id="f-st-vat-taxId" v-model="st.vat.taxId" type="text" v-num maxlength="13" class="input" /></div>
+            <div><label class="label" for="f-st-vat-branch">สาขา (5 หลัก · สำนักงานใหญ่ 00000)</label><input id="f-st-vat-branch" v-model="st.vat.branch" inputmode="numeric" maxlength="5" class="input" aria-label="สาขาร้าน" /></div>
+            <div class="sm:col-span-2"><label class="label">ที่อยู่ผู้ประกอบการ (แสดงบนใบกำกับภาษี)</label><TaxAddressField v-model="st.vat.address" label="ที่อยู่ผู้ประกอบการ" :suggestions="shopAddrChoices" /></div>
+          </div>
+          <p class="mt-2 text-xs text-warning-700">ใบเสร็จย่อของระบบนี้ไม่ใช่ใบกำกับภาษี · ออกใบกำกับภาษีเต็มรูปได้ที่หน้ารายละเอียดออร์เดอร์ (ต้องกรอกชื่อ ที่อยู่ เลขผู้เสียภาษีและสาขาของร้านให้ครบ) · ควรให้นักบัญชีตรวจก่อนใช้จริง</p>
+        </template>
+      </div>
+    </section>
+    <section class="card space-y-4" v-show="tab === 'ship'">
+      <div>
         <div class="card-title mb-3"><AppIcon name="truck" class="text-brand-600" /> ค่าจัดส่งจากระยะทาง</div>
         <AppSwitch v-model="st.delivery.enabled" label="คิดค่าส่งแนะนำจากระยะทาง (พนักงานแก้ทับได้)" class="flex" />
         <div v-if="st.delivery.enabled" class="mt-3 grid grid-cols-2 gap-3">
-          <div><label class="label">ฟรีในระยะ (กม.)</label><MoneyInput v-model.number="st.delivery.freeKm" min="0" class="input" /></div>
-          <div><label class="label">เกินแล้วคิด (บาท/กม.)</label><MoneyInput v-model.number="st.delivery.perKm" min="0" class="input" /></div>
-          <div><label class="label">ค่าส่งขั้นต่ำเมื่อเกินระยะฟรี (บาท)</label><MoneyInput v-model.number="st.delivery.minFee" min="0" class="input" /></div>
-          <div><label class="label">ปัดขึ้นทีละ (บาท)</label><input v-model.number="st.delivery.roundTo" type="text" v-num min="1" class="input" /></div>
+          <div><label class="label" for="f-st-delivery-freeKm">ฟรีในระยะ (กม.)</label><MoneyInput id="f-st-delivery-freeKm" v-model.number="st.delivery.freeKm" min="0" class="input" /></div>
+          <div><label class="label" for="f-st-delivery-perKm">เกินแล้วคิด (บาท/กม.)</label><MoneyInput id="f-st-delivery-perKm" v-model.number="st.delivery.perKm" min="0" class="input" /></div>
+          <div><label class="label" for="f-st-delivery-minFee">ค่าส่งขั้นต่ำเมื่อเกินระยะฟรี (บาท)</label><MoneyInput id="f-st-delivery-minFee" v-model.number="st.delivery.minFee" min="0" class="input" /></div>
+          <div><label class="label" for="f-st-delivery-roundTo">ปัดขึ้นทีละ (บาท)</label><input id="f-st-delivery-roundTo" v-model.number="st.delivery.roundTo" type="text" v-num min="1" class="input" /></div>
           <p class="col-span-2 text-xs text-stone-500">ตัวอย่าง 8 กม.: {{ exampleFee == null ? 'ตั้งเรตต่อกม. ให้มากกว่า 0' : money(exampleFee) }}</p>
         </div>
       </div>
-      <div class="border-t border-stone-100 pt-4">
+      <div>
         <div class="card-title mb-3"><AppIcon name="truck" class="text-brand-600" /> ค่าส่งพัสดุไปรษณีย์</div>
         <p class="mb-3 text-xs text-stone-500">ลูกค้าเห็นเป็นบรรทัดเดียว "ค่าส่ง" = ค่าธรรมเนียมร้าน + ค่ากล่อง + ค่าขนส่งจากตาราง · ระบบเลือกกล่องที่เล็กที่สุดซึ่งปริมาตรรวมของสินค้าใส่ได้ · สินค้าต้องกรอกน้ำหนักและขนาดก่อน</p>
         <div class="grid grid-cols-2 gap-3">
@@ -288,7 +350,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
               <input v-model="b.boxG" type="text" inputmode="numeric" class="input" aria-label="น้ำหนักกล่อง (กรัม)" placeholder="น้ำหนักกล่อง (กรัม)" />
               <input v-model="b.price" type="text" inputmode="decimal" class="input" aria-label="ราคากล่อง (บาท)" placeholder="ราคากล่อง (บาท)" />
             </div>
-            <button type="button" class="btn-danger h-9 px-3 text-sm" @click="removeBox(i)"><AppIcon name="trash" :size="14" /> ลบกล่อง</button>
+            <button type="button" class="btn-danger h-9 px-3 text-sm" @click="confirmDel('box' + i, () => removeBox(i))"><AppIcon name="trash" :size="14" /> {{ pendingDel === 'box' + i ? 'กดอีกครั้งเพื่อลบ' : 'ลบกล่อง' }}</button>
           </div>
           <button type="button" class="btn-soft h-9 px-3 text-sm" @click="addBox"><AppIcon name="plus" :size="14" /> เพิ่มกล่อง</button>
         </div>
@@ -305,7 +367,7 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
                   <th v-for="(s, j) in st.parcel.steps" :key="j" class="px-1 py-1 font-normal">
                     <div class="flex items-center gap-1">
                       <input v-model="st.parcel.steps[j]" type="text" inputmode="numeric" class="input h-9 w-24" :aria-label="`น้ำหนักไม่เกิน ขั้นที่ ${j + 1} (กรัม)`" placeholder="กรัม" />
-                      <button type="button" class="btn-danger h-9 w-9 shrink-0 px-0" :aria-label="`ลบขั้นที่ ${j + 1}`" @click="removeStep(j)"><AppIcon name="trash" :size="14" /></button>
+                      <button type="button" class="btn-danger h-9 shrink-0 px-2" :aria-label="pendingDel === 'step' + j ? `ยืนยันลบขั้นที่ ${j + 1} ราคาของ ${st.parcel.boxes.length} กล่องจะหาย` : `ลบขั้นที่ ${j + 1}`" @click="confirmDel('step' + j, () => removeStep(j))"><AppIcon name="trash" :size="14" /></button>
                     </div>
                   </th>
                   <th class="px-2 py-1"><button type="button" class="btn-soft h-9 px-3 text-sm" @click="addStep"><AppIcon name="plus" :size="14" /> ขั้น</button></th>
@@ -326,55 +388,29 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
         </div>
         <p class="mt-3 text-xs text-stone-500">ตัวอย่าง: {{ sampleFeeText }}</p>
       </div>
-      <div class="border-t border-stone-100 pt-4">
-        <div class="card-title mb-3"><AppIcon name="wallet" class="text-brand-600" /> บริการเกี่ยวกับเงิน (ซ่อนเงิน/ดึงเงิน/ซ่อนของ)</div>
-        <p class="mb-3 text-xs text-stone-500">ค่าบริการเป็นรายได้ (บัญชี 4400) · เงินพักที่ลูกค้าฝาก/รับคืนไม่ใช่รายได้ · ราคารวม VAT แล้ว</p>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="col-span-2 sm:col-span-1"><label class="label" for="cash-max-notes">จำนวนธนบัตรสูงสุดต่อครั้ง (0 = ไม่จำกัด)</label><input id="cash-max-notes" v-model.number="st.cashService.maxNotes" type="text" v-num min="0" class="input" /></div>
-        </div>
-        <div v-for="k in CASH_KINDS" :key="k" class="mt-3 space-y-2 rounded-xl border border-stone-200 p-3">
-          <AppSwitch v-model="st.cashService.services[k].show" :label="`เปิดให้บริการ${CASH_LABEL[k]}`" class="flex" />
-          <AppSwitch v-if="st.cashService.services[k].show" v-model="st.cashService.services[k].customer" :label="`ให้ลูกค้าเห็น${CASH_LABEL[k]}`" class="flex" />
-          <div><label class="label" :for="`cash-fee-${k}`">ค่าบริการ{{ CASH_LABEL[k] }} (บาท)</label><MoneyInput :id="`cash-fee-${k}`" v-model.number="st.cashService.services[k].fee" min="0" class="input" /></div>
-          <div v-if="st.cashService.services[k].show"><div class="label">{{ CASH_LABEL[k] }}ใช้กับเค้กแบบไหน</div><CashScopeEditor v-model="st.cashService.services[k].scope" /></div>
-        </div>
-      </div>
-      <div class="border-t border-stone-100 pt-4">
-        <div class="card-title mb-3"><AppIcon name="wallet" class="text-brand-600" /> ภาษีมูลค่าเพิ่ม (VAT)</div>
-        <AppSwitch v-model="st.vat.enabled" label="คิด VAT กับออร์เดอร์ใหม่ (ทุกช่องทาง รวม POS)" class="flex" />
-        <template v-if="st.vat.enabled">
-          <div class="mt-3 grid grid-cols-2 gap-3">
-            <div><label class="label">อัตรา (%)</label><MoneyInput v-model="st.vat.rate" class="input" /></div>
-            <div>
-              <div class="label">รูปแบบ</div>
-              <div class="grid grid-cols-2 gap-1 seg-grid">
-                <button v-for="m in [{ v: 'inclusive', l: 'VAT ใน' }, { v: 'exclusive', l: 'VAT นอก' }]" :key="m.v" type="button" class="h-9 rounded-lg text-sm font-medium" :class="st.vat.mode === m.v ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-600'" @click="st.vat.mode = m.v">{{ m.l }}</button>
-              </div>
-            </div>
-          </div>
-          <p class="mt-2 text-xs text-stone-500">
-            <template v-if="st.vat.mode === 'inclusive'">VAT ใน: ราคาที่ตั้งไว้รวม VAT แล้ว ยอดที่ลูกค้าจ่ายไม่เปลี่ยน ระบบแยกแสดงบรรทัด VAT (ยอด × {{ Number(st.vat.rate) || 0 }} ÷ {{ 100 + (Number(st.vat.rate) || 0) }})</template>
-            <template v-else>VAT นอก: บวก VAT {{ Number(st.vat.rate) || 0 }}% เพิ่มท้ายยอด</template>
-            · ฐานภาษี = สินค้า + ค่าส่ง หลังส่วนลดทุกประเภท · เก็บค่าที่ใช้ไว้ในแต่ละออร์เดอร์ (แก้ตั้งค่าแล้วออร์เดอร์เดิมไม่เปลี่ยน) · กำไรในหน้ายอดขายนับก่อน VAT
-          </p>
-          <div class="mt-3 grid gap-3 sm:grid-cols-2">
-            <div><label class="label">ชื่อผู้เสียภาษี (แสดงบนใบเสร็จ)</label><input v-model="st.vat.legalName" class="input" maxlength="120" /></div>
-            <div><label class="label">เลขประจำตัวผู้เสียภาษี 13 หลัก</label><input v-model="st.vat.taxId" type="text" v-num maxlength="13" class="input" /></div>
-            <div><label class="label">สาขา (5 หลัก · สำนักงานใหญ่ 00000)</label><input v-model="st.vat.branch" inputmode="numeric" maxlength="5" class="input" aria-label="สาขาร้าน" /></div>
-            <div class="sm:col-span-2"><label class="label">ที่อยู่ผู้ประกอบการ (แสดงบนใบกำกับภาษี)</label><TaxAddressField v-model="st.vat.address" label="ที่อยู่ผู้ประกอบการ" :suggestions="shopAddrChoices" /></div>
-          </div>
-          <p class="mt-2 text-xs text-warning-700">ใบเสร็จย่อของระบบนี้ไม่ใช่ใบกำกับภาษี · ออกใบกำกับภาษีเต็มรูปได้ที่หน้ารายละเอียดออร์เดอร์ (ต้องกรอกชื่อ ที่อยู่ เลขผู้เสียภาษีและสาขาของร้านให้ครบ) · ควรให้นักบัญชีตรวจก่อนใช้จริง</p>
-        </template>
-      </div>
-      <!-- แถบบันทึกติดขอบล่าง: หน้านี้ยาว ไม่ต้องเลื่อนถึงท้ายเพื่อบันทึก -->
-      <div class="sticky bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-10 rounded-2xl border border-stone-200 bg-white/95 p-2 shadow-lg backdrop-blur lg:bottom-3">
-        <p v-if="error" class="mb-2 px-1 text-sm font-medium text-danger-700" role="alert">{{ error }}</p>
-        <button class="btn-primary w-full" @click="save"><AppIcon name="check" :size="18" /> {{ saved ? 'บันทึกแล้ว' : 'บันทึก' }}</button>
-      </div>
-      <p class="text-xs text-stone-500">ตัวอย่างพรุ่งนี้: {{ pickupSlots(tomorrow).join(', ') }}</p>
     </section>
-
-    <section class="card space-y-4">
+    <section class="card space-y-4" v-show="tab === 'notify'">
+      <div>
+        <div class="card-title mb-1"><AppIcon name="calendar" class="text-brand-600" /> ตั้งเวลาแจ้งเตือนอัตโนมัติ</div>
+        <p class="mb-3 text-xs text-stone-500">ค่าเริ่มต้นเท่าการทำงานเดิม · เกินกำหนดชำระใช้กำหนดชำระของออร์เดอร์ · ค่าใช้จ่ายประจำตั้งผ่อนผันรายการที่หน้าบัญชี</p>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label" for="f-st-payReminderTime">เตือนชำระ (พรุ่งนี้มีนัด) เวลา</label><input id="f-st-payReminderTime" v-model="st.payReminderTime" type="time" class="input" /></div>
+          <div><label class="label" for="f-st-birthdayDays">เตือนวันเกิดล่วงหน้า (วัน)</label><input id="f-st-birthdayDays" v-model.number="st.birthdayDays" type="text" v-num min="0" class="input" /></div>
+          <div><label class="label" for="f-st-pointsExpireDays">คะแนนใกล้หมดอายุ (วันล่วงหน้า)</label><input id="f-st-pointsExpireDays" v-model.number="st.pointsExpireDays" type="text" v-num min="1" max="90" class="input" /></div>
+          <div><label class="label" for="f-st-dueSoonHours">งานใกล้เวลาต้องเสร็จ (ชม.)</label><input id="f-st-dueSoonHours" v-model.number="st.dueSoonHours" type="text" v-num min="1" max="12" class="input" /></div>
+          <div><label class="label" for="f-st-installmentAlertDays">งวดผ่อนชำระ (วันก่อนครบกำหนด)</label><input id="f-st-installmentAlertDays" v-model.number="st.installmentAlertDays" type="text" v-num min="0" max="30" class="input" /></div>
+          <div><label class="label" for="f-st-lineRetentionDays">เก็บข้อความ LINE (วัน, 7–365)</label><input id="f-st-lineRetentionDays" v-model.number="st.lineRetentionDays" type="text" v-num min="7" max="365" class="input" aria-label="เก็บข้อความ LINE กี่วัน" /></div>
+        </div>
+      </div>
+    </section>
+      <!-- แถบบันทึกติดขอบล่าง: หน้านี้ยาว ไม่ต้องเลื่อนถึงท้ายเพื่อบันทึก -->
+      <div v-if="tab !== 'slip'" class="sticky bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-10 rounded-2xl border border-stone-200 bg-white/95 p-2 shadow-lg backdrop-blur lg:bottom-3">
+        <p v-if="error" class="mb-2 px-1 text-sm font-medium text-danger-700" role="alert">{{ error }}</p>
+        <button class="btn-primary w-full" @click="save"><AppIcon name="check" :size="18" /> {{ saved ? 'บันทึกแล้ว' : 'บันทึกการตั้งค่าร้าน' }}</button>
+      </div>
+      <p v-if="tab === 'order'" class="text-xs text-stone-500">ตัวอย่างพรุ่งนี้: {{ pickupSlots(tomorrow).join(', ') }}</p>
+    </div>
+    <section class="card space-y-4" v-show="tab === 'slip'" @input="slipDirty = true" @change="slipDirty = true">
       <div class="card-title mb-0"><AppIcon name="image" class="text-brand-600" /> สลิปในแชท (QR)</div>
       <p class="text-sm text-stone-600">ลูกค้าส่งรูปสลิปโอนในแชท ระบบอ่าน QR ของสลิปเพื่อจับคู่ออร์เดอร์ · ยอดรอพนักงานตรวจก่อนยืนยันเสมอ (ยกเว้นเปิดยืนยันสลิปอัตโนมัติ)</p>
       <AppSwitch v-model="sq.enabled" label="ตรวจสลิปในแชท" class="flex" />
@@ -389,8 +425,8 @@ const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); retu
       <div class="space-y-2">
         <AppSwitch v-model="sq.autoConfirm.enabled" label="ยืนยันอัตโนมัติจากแอพถุงเงิน (ยอดและรหัสตรงกัน)" class="flex" />
         <div v-if="sq.autoConfirm.enabled" class="max-w-md">
-          <label class="label">ยืนยันอัตโนมัติเมื่อวันนัดรับห่างจากวันนี้อย่างน้อย (วัน)</label>
-          <input v-model.number="sq.autoConfirm.days" type="text" v-num min="0" max="30" class="input" />
+          <label class="label" for="f-sq-autoConfirm-days">ยืนยันอัตโนมัติเมื่อวันนัดรับห่างจากวันนี้อย่างน้อย (วัน)</label>
+          <input id="f-sq-autoConfirm-days" v-model.number="sq.autoConfirm.days" type="text" v-num min="0" max="30" class="input" />
         </div>
         <p class="text-xs text-stone-500">รูปสลิปที่ลูกค้าส่งไม่ยืนยันอัตโนมัติ พนักงานตรวจยอดเอง · การยืนยันอัตโนมัติมาจากแจ้งเตือนรับเงินของแอพถุงเงินที่ตรงรหัสอ้างอิงและยอดของรายการ · นัดรับต้องห่างจากวันนี้อย่างน้อยตามจำนวนวันที่ตั้งด้านบน</p>
       </div>
