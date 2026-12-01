@@ -1,4 +1,6 @@
 // ตัวเตือนออกจากหน้า: กดยกเลิกต้องคืน URL กลับไปหน้าเดิม (vue-router ไม่คืนเองเมื่อ guard คืน false)
+// หมายเหตุ: ไฟล์นี้ตรวจ "รูปร่างซอร์ส" ด้วย regex เท่านั้น (กันการแก้โค้ดแล้วหลุดโครงสำคัญ)
+// พฤติกรรมจริง (กดยกเลิกแล้ว URL กลับ · กดปุ่ม Back แล้วยกเลิกไม่ซ้ำ) ตรวจโดย e2e/shopLeaveGuard.ui.e2e.mjs ในเบราว์เซอร์
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'

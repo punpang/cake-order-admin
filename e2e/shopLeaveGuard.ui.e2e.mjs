@@ -75,6 +75,29 @@ t('แก้เฉพาะสลิปแล้วออกต้องเต�
   } finally { await page.context().close() }
 })
 
+t('ปุ่ม Back ของเบราว์เซอร์: กดยกเลิกต้องอยู่หน้าเดิมและกล่องเตือนขึ้นครั้งเดียว', async () => {
+  const { page, errors } = await openShop()
+  try {
+    // ให้มีประวัติหน้าก่อนหน้า (หน้าแอป) เพื่อให้ Back ย้อนไปได้
+    await page.evaluate(() => { location.hash = '#/admin' })
+    await page.waitForTimeout(500)
+    await page.evaluate(() => { location.hash = '#/admin/settings/shop' })
+    await page.waitForFunction(() => document.body.innerText.includes('ตั้งค่าร้าน'), null, { timeout: 30000 })
+    await page.getByRole('button', { name: 'การเงิน', exact: true }).click()
+    await page.getByRole('switch', { name: 'คิด VAT กับออร์เดอร์ใหม่ (ทุกช่องทาง รวม POS)' }).click()
+    await page.goBack()
+    const dialog = page.getByRole('button', { name: 'ยกเลิก', exact: true })
+    await dialog.waitFor({ state: 'visible', timeout: 3000 })
+    assert.equal(await dialog.count(), 1, 'กล่องเตือนต้องมีเพียงกล่องเดียว')
+    await dialog.click()
+    await page.waitForTimeout(800)
+    assert.equal(await page.evaluate(() => location.hash), '#/admin/settings/shop', 'กดยกเลิกแล้ว URL ต้องกลับมาที่หน้าตั้งค่า')
+    assert.equal(await dialog.count(), 0, 'กล่องเตือนต้องปิดหลังกดยกเลิก')
+    assert.equal(await page.getByRole('button', { name: 'บันทึกการตั้งค่าร้าน', exact: true }).count(), 1, 'ฟอร์มต้องยังอยู่')
+    assert.deepEqual(errors, [])
+  } finally { await page.context().close() }
+})
+
 for (const [name, fn] of cases) {
   try {
     await fn()

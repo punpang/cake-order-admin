@@ -3,7 +3,7 @@
 // เรียกทุกวันจาก pg_cron ด้วยคีย์ x-cron-key (คีย์เดียวกับฟังก์ชัน scheduled)
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { CHAT_PHOTO_DAYS, CHAT_PHOTO_KV, isExpiredAt } from '../_shared/chatphoto.ts'
-import { filesEnv, svcDelete } from '../_shared/filesvc.ts'
+import { filesEnv, svcDeleteDetail } from '../_shared/filesvc.ts'
 
 const BATCH = 500
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -52,15 +52,24 @@ Deno.serve(async (req) => {
   // มีแชทที่เขียนไม่ได้ → ยังไม่ลบไฟล์ รอบถัดไปจะลองใหม่
   if (failed) return json({ expired: keys.length, chatsChanged, retry: failed, r2Deleted: false }, 200)
 
-  // 2) ลบไฟล์ใน R2 เป็นชุดละ 100 ไฟล์
+  // 2) ลบไฟล์ใน R2 เป็นชุดละ 100 ไฟล์ · key ที่ยังถูกออร์เดอร์อ้างอิง (refused) ไม่ลบและคงทะเบียนไว้ให้รอบหน้าลองใหม่
+  // ชุดที่เรียกไม่สำเร็จจะหยุดทั้งรอบ (ทะเบียนยังอยู่ ทำซ้ำได้ปลอดภัย) · ความล้มเหลวของชุดหนึ่งไม่บล็อกการลบส่วนที่เหลือที่ลบได้
   const f = filesEnv()
+  const deletedKeys: string[] = []
+  let retry = 0
   for (let i = 0; i < keys.length; i += 100) {
-    const ok = await svcDelete(f, keys.slice(i, i + 100))
-    if (!ok) return json({ expired: keys.length, chatsChanged, r2Deleted: false }, 502)
+    const batch = keys.slice(i, i + 100)
+    const r = await svcDeleteDetail(f, batch)
+    if (!r.ok) return json({ expired: keys.length, chatsChanged, r2Deleted: false, deleted: deletedKeys.length }, 502)
+    const refused = new Set(r.refused)
+    retry += refused.size
+    for (const k of batch) if (!refused.has(k)) deletedKeys.push(k)
   }
 
-  // 3) ลบทะเบียนของไฟล์ที่ลบแล้ว
-  const del = await db.from('punpang_kv').delete().eq('collection', CHAT_PHOTO_KV).in('id', keys)
-  if (del?.error) return json({ expired: keys.length, chatsChanged, registryDeleted: false }, 500)
-  return json({ expired: keys.length, chatsChanged, r2Deleted: true, registryDeleted: true })
+  // 3) ลบทะเบียนเฉพาะไฟล์ที่ลบจาก R2 แล้ว
+  if (deletedKeys.length) {
+    const del = await db.from('punpang_kv').delete().eq('collection', CHAT_PHOTO_KV).in('id', deletedKeys)
+    if (del?.error) return json({ expired: keys.length, chatsChanged, deleted: deletedKeys.length, retry, registryDeleted: false }, 500)
+  }
+  return json({ expired: keys.length, chatsChanged, deleted: deletedKeys.length, retry, r2Deleted: retry === 0, registryDeleted: true })
 })

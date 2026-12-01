@@ -42,9 +42,13 @@ export async function svcSign(f: FilesEnv, key: string, ttl = 3600): Promise<str
   }
 }
 
-// ลบไฟล์ที่เพิ่งอัปโหลดแต่ไม่ได้ใช้ (ลบไม่สำเร็จไม่กระทบข้อมูล) · คืน true เมื่อสำเร็จ
-export async function svcDelete(f: FilesEnv, keys: string[]): Promise<boolean> {
-  if (!f.url || !f.key || keys.length === 0) return false
+export type SvcDeleteResult = { ok: boolean; deleted: number; refused: string[] }
+
+// ลบไฟล์ถาวรผ่าน worker · คืนจำนวนที่ลบได้จริงและ key ที่ยังถูกอ้างอิง (409 = ลบได้บางส่วน ไม่ใช่ล้มทั้งชุด)
+// ok = false เมื่อเรียกไม่สำเร็จหรือได้ผลที่อ่านไม่ได้ (เช่น ตั้งค่าไม่ครบ / เครือข่ายล้ม)
+export async function svcDeleteDetail(f: FilesEnv, keys: string[]): Promise<SvcDeleteResult> {
+  const none: SvcDeleteResult = { ok: false, deleted: 0, refused: [] }
+  if (!f.url || !f.key || keys.length === 0) return none
   const doFetch = f.fetchImpl ?? fetch
   try {
     const res = await doFetch(`${f.url}/svc/delete`, {
@@ -53,8 +57,24 @@ export async function svcDelete(f: FilesEnv, keys: string[]): Promise<boolean> {
       body: JSON.stringify({ keys }),
       signal: AbortSignal.timeout(10_000),
     })
-    return res.ok
+    if (res.status === 200) {
+      // 200 = ลบครบทุก key (ถ้าไม่ระบุจำนวน ถือว่าเท่ากับที่ส่งไป)
+      const j = await res.json().catch(() => null)
+      return { ok: true, deleted: typeof j?.deleted === 'number' ? j.deleted : keys.length, refused: [] }
+    }
+    if (res.status !== 409) return none
+    // 409 = ลบได้บางส่วน key ที่ยังถูกอ้างอิงจะอยู่ใน refused
+    const j = await res.json().catch(() => null)
+    if (!j || typeof j.deleted !== 'number' || !Array.isArray(j.refused)) return none
+    const refused = j.refused.map((r: { key?: unknown }) => String(r?.key ?? '')).filter(Boolean)
+    return { ok: true, deleted: j.deleted, refused }
   } catch {
-    return false
+    return none
   }
+}
+
+// ลบไฟล์ที่เพิ่งอัปโหลดแต่ไม่ได้ใช้ (ลบไม่สำเร็จไม่กระทบข้อมูล) · คืน true เมื่อลบครบทุก key
+export async function svcDelete(f: FilesEnv, keys: string[]): Promise<boolean> {
+  const r = await svcDeleteDetail(f, keys)
+  return r.ok && r.refused.length === 0
 }
