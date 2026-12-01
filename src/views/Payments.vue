@@ -107,14 +107,14 @@ const summary = computed(() => {
       <router-link v-if="canReport" to="/admin/qr" class="btn-soft inline-flex">สร้าง QR ชำระ</router-link>
     </div>
 
-    <div class="mb-3 grid grid-cols-3 gap-1 seg-grid md:max-w-xl" role="group" aria-label="กรองการชำระเงิน">
+    <div class="mb-3 grid grid-cols-3 gap-1 seg-grid" role="group" aria-label="กรองการชำระเงิน">
       <button v-for="t in tabs" :key="t.v" type="button" class="seg-item h-auto min-h-10 px-1 py-1.5 text-center leading-tight" :class="tab === t.v ? 'seg-on' : ''" :aria-pressed="tab === t.v" @click="tab = t.v">
         {{ t.l }} <span class="font-normal tabular-nums">{{ counts[t.v] }}</span>
       </button>
     </div>
 
     <!-- สรุปยอดของแท็บ: ตอบคำถามแรกของคนหน้าร้านได้ทันที (ต้องรับเงินเท่าไร · กี่รายการ · เกินกำหนดกี่รายการ) -->
-    <section v-if="summary && rows.length" class="mb-3 grid grid-cols-3 divide-x divide-stone-200/80 overflow-hidden rounded-2xl border shadow-sm md:max-w-xl" :class="tab === 'review' ? 'border-info-200 bg-info-50' : 'border-warning-200 bg-warning-50'" aria-label="สรุปยอด">
+    <section v-if="summary && rows.length" class="mb-3 grid grid-cols-3 divide-x divide-stone-200/80 overflow-hidden rounded-2xl border shadow-sm" :class="tab === 'review' ? 'border-info-200 bg-info-50' : 'border-warning-200 bg-warning-50'" aria-label="สรุปยอด">
       <div class="col-span-3 min-w-0 px-4 pt-3 sm:col-span-1 sm:pb-3" :class="tab === 'review' ? 'text-info-800' : 'text-warning-800'">
         <div class="text-xs font-medium opacity-80">{{ tab === 'review' ? 'ยอดที่แจ้งรอตรวจ' : 'ยอดค้างรับทั้งหมด' }}{{ q.trim() ? ' (ตามที่ค้นหา)' : '' }}</div>
         <div class="mt-0.5 text-2xl leading-tight font-semibold tabular-nums">{{ money(summary.amount) }}</div>
@@ -129,7 +129,7 @@ const summary = computed(() => {
       </div>
     </section>
 
-    <label class="relative mb-3 block md:max-w-xl">
+    <label class="relative mb-3 block">
       <span class="sr-only">ค้นหา</span>
       <AppIcon name="search" class="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-stone-400" />
       <input v-model="q" type="search" class="input bg-white pl-10" placeholder="ค้นหา เลขออร์เดอร์ ชื่อ หรือเบอร์" />
@@ -155,12 +155,14 @@ const summary = computed(() => {
                   <div class="truncate font-semibold text-stone-900">{{ customerOf(r.o)?.name || 'ไม่ระบุลูกค้า' }}</div>
                   <div class="truncate text-xs text-stone-500 tabular-nums">{{ orderNo(r.o.code) }}<template v-if="customerOf(r.o)?.phone"> · {{ formatPhone(customerOf(r.o).phone) }}</template></div>
                 </div>
-                <RouterLink :to="`/admin/orders/${r.o.id}`" class="-mt-1 -mr-1 flex h-10 shrink-0 items-center gap-0.5 rounded-lg px-2 text-sm font-medium text-brand-700 hover:bg-brand-50" :aria-label="`เปิดออร์เดอร์ ${r.o.code}`">
-                  เปิด<AppIcon name="next" :size="14" />
-                </RouterLink>
+                <div class="-mt-1 -mr-1 flex shrink-0 items-center gap-1">
+                  <StatusBadge :status="r.o.status" />
+                  <RouterLink :to="`/admin/orders/${r.o.id}`" class="flex h-10 items-center gap-0.5 rounded-lg px-2 text-sm font-medium text-brand-700 hover:bg-brand-50" :aria-label="`เปิดออร์เดอร์ ${r.o.code}`">
+                    เปิด<AppIcon name="next" :size="14" />
+                  </RouterLink>
+                </div>
               </div>
-              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <StatusBadge :status="r.o.status" />
+              <div v-if="r.due || r.pending.length" class="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <PayDueBadge :due="r.due" short />
                 <span v-if="r.pending.length" class="inline-flex items-center rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-info-700">ลูกค้าแจ้งโอน</span>
               </div>
