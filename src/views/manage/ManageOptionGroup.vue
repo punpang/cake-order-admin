@@ -70,7 +70,15 @@ const dropped = (target) => {
   if (dragging.value) moveItemTo(list, list.indexOf(dragging.value), list.indexOf(target))
   dragging.value = null; dropOn.value = null
 }
-const move = (opt, dir) => moveItem(group.value.options, group.value.options.indexOf(opt), dir)
+// ไฮไลต์แถวที่เพิ่งเลื่อนให้เห็นว่าเปลี่ยนลำดับแล้ว
+const movedId = ref('')
+let movedTimer = 0
+const move = (opt, dir) => {
+  moveItem(group.value.options, group.value.options.indexOf(opt), dir)
+  movedId.value = opt.id
+  clearTimeout(movedTimer)
+  movedTimer = setTimeout(() => (movedId.value = ''), 900)
+}
 
 // ---------- ตั้งค่ากลุ่ม ----------
 const gOpen = ref(false)
@@ -303,12 +311,13 @@ async function saveO() {
 
     <template v-else>
       <p v-if="!options.length" class="card py-10 text-center text-stone-500">ยังไม่มีตัวเลือก</p>
-      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <div
+      <p class="mb-2 px-1 text-sm text-stone-500">ลำดับนี้ใช้ตอนเลือกตัวเลือก</p>
+      <ol class="divide-y divide-stone-200 overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200">
+        <li
           v-for="opt in options"
           :key="opt.id"
-          class="card flex items-center gap-2 p-2 transition hover:border-brand-300"
-          :class="[opt.active === false ? 'opacity-60' : '', dropOn === opt && dragging !== opt ? 'border-brand-500 ring-2 ring-brand-200' : '']"
+          class="flex items-stretch gap-2 px-2 py-2"
+          :class="[opt.active === false ? 'opacity-60' : '', movedId === opt.id ? 'bg-brand-50' : '', dropOn === opt && dragging !== opt ? 'ring-2 ring-inset ring-brand-500' : '']"
           draggable="true"
           data-option-card
           @dragstart="dragging = opt"
@@ -316,22 +325,23 @@ async function saveO() {
           @dragover.prevent="dropOn = opt"
           @drop.prevent="dropped(opt)"
         >
+          <span class="w-6 shrink-0 self-center text-right text-sm font-semibold tabular-nums text-stone-400" aria-hidden="true">{{ group.options.indexOf(opt) + 1 }}</span>
           <button type="button" class="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 text-left active:scale-[0.99]" @click="editOption(opt)">
             <span class="min-w-0 flex-1">
-              <span class="flex items-center gap-2">
+              <span class="flex flex-wrap items-center gap-2">
                 <span class="truncate font-medium text-stone-900">{{ opt.name }}</span>
                 <span v-if="opt.active === false" class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-500">ปิดใช้งาน</span>
                 <span v-if="!isMain && opt.types?.length" class="shrink-0 rounded-full bg-warning-50 px-2 py-0.5 text-xs text-warning-700">บางประเภท</span>
               </span>
             </span>
-            <span class="shrink-0 text-sm font-semibold" :class="isSize || isType || opt.price || hasPrice(opt) ? 'text-stone-900' : 'text-stone-400'">{{ priceText(opt) }}</span>
+            <span class="shrink-0 text-sm font-semibold tabular-nums" :class="isSize || isType || opt.price || hasPrice(opt) ? 'text-stone-900' : 'text-stone-400'">{{ priceText(opt) }}</span>
           </button>
-          <span class="flex shrink-0 flex-col">
-            <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-30" :disabled="group.options.indexOf(opt) === 0" aria-label="เลื่อนขึ้น" @click="move(opt, -1)">▲</button>
-            <button type="button" class="flex h-10 w-10 items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-30" :disabled="group.options.indexOf(opt) === group.options.length - 1" aria-label="เลื่อนลง" @click="move(opt, 1)">▼</button>
+          <span class="flex shrink-0 items-center gap-1">
+            <button type="button" class="flex h-11 w-11 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30" :disabled="group.options.indexOf(opt) === 0" aria-label="เลื่อนขึ้น" @click="move(opt, -1)">▲</button>
+            <button type="button" class="flex h-11 w-11 items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-30" :disabled="group.options.indexOf(opt) === group.options.length - 1" aria-label="เลื่อนลง" @click="move(opt, 1)">▼</button>
           </span>
-        </div>
-      </div>
+        </li>
+      </ol>
 
     </template>
 
@@ -377,6 +387,7 @@ async function saveO() {
       <div class="space-y-4 dlg-cols">
         <div><label class="label">ชื่อตัวเลือก <span class="text-danger-700">*</span></label><input v-model="o.name" class="input" /></div>
 
+        <h3 v-if="!isSize" class="break-after-avoid font-semibold text-stone-900 text-sm">ราคา</h3>
         <div v-if="isFlavor">
           <div class="label">รูปแบบราคา</div>
           <div class="grid grid-cols-2 gap-2">
@@ -428,6 +439,46 @@ async function saveO() {
               >{{ pt.l }}</button>
             </div>
           </div>
+          <p v-if="o.priceType !== 'perPound'" class="-mt-2 text-xs text-stone-500">{{ o.priceType === 'fixed' ? 'คงที่: บวกครั้งเดียวต่อที่เลือก (กลุ่มแยกชั้นบวกชั้นละครั้ง)' : 'ตามขนาด: เค้กชั้นคิดตามขนาดของแต่ละชั้น' }}</p>
+          <div v-if="o.priceType === 'perPound'">
+            <div class="label">ราคาต่อปอนด์ (บาท)</div>
+            <MoneyInput v-model="o.pricePerPound" min="0" class="input h-10 w-32" placeholder="0" />
+            <p class="mt-1 text-xs text-stone-400">คิดราคา = ราคาต่อปอนด์ × จำนวนปอนด์ของขนาดที่เลือก (เช่น 50 ฿/ปอนด์ × 3 ปอนด์ = 150 ฿)</p>
+          </div>
+          <div v-else>
+            <div class="label">ราคา (บาท)</div>
+            <div class="-mx-5 overflow-x-auto px-5">
+              <table class="w-full min-w-max text-sm">
+                <thead>
+                  <tr class="text-left text-xs text-stone-500">
+                    <th class="sticky left-0 bg-white py-2 pr-3 font-medium"></th>
+                    <template v-if="o.priceType === 'fixed'"><th class="px-1 py-2 font-medium">ราคา</th></template>
+                    <th v-for="sz in o.priceType === 'fixed' ? [] : sizeOpts" :key="sz.id" class="px-1 py-2 font-medium">{{ sz.name }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="border-t border-stone-100">
+                    <td class="sticky left-0 bg-white py-1.5 pr-3 font-semibold whitespace-nowrap text-stone-900">ทุกประเภท</td>
+                    <td v-if="o.priceType === 'fixed'" class="px-1 py-1.5"><MoneyInput v-model="o.price" min="0" class="input h-10 w-24" placeholder="0" /></td>
+                    <td v-for="sz in o.priceType === 'fixed' ? [] : sizeOpts" :key="sz.id" class="px-1 py-1.5"><MoneyInput v-model="o.sizePrices[sz.id]" min="0" class="input h-10 w-24" placeholder="0" /></td>
+                  </tr>
+                  <tr v-for="t in types.filter((x) => !o.types.length || o.types.includes(x.id))" :key="t.id" class="border-t border-stone-100">
+                    <td class="sticky left-0 bg-white py-1.5 pr-3 whitespace-nowrap text-stone-700">{{ t.name }}</td>
+                    <td v-if="o.priceType === 'fixed'" class="px-1 py-1.5"><MoneyInput v-model="o.typePrice[t.id]" min="0" class="input h-10 w-24" :placeholder="String(o.price || 0)" /></td>
+                    <td v-for="sz in o.priceType === 'fixed' ? [] : sizeOpts" :key="sz.id" class="px-1 py-1.5"><MoneyInput v-model="o.typePrices[t.id][sz.id]" min="0" class="input h-10 w-24" :placeholder="String(o.sizePrices[sz.id] || 0)" /></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mt-1 text-xs text-stone-400">
+              แถวประเภทเว้นว่าง = ใช้ราคา "ทุกประเภท" (ตัวเลขจาง) ·
+            </p>
+          </div>
+        </template>
+
+        <div v-if="!isMain || (!isType && !isStyle && !isShape && otherGroups.length)" class="space-y-4">
+          <h3 class="break-after-avoid font-semibold text-stone-900 text-sm">ใช้กับ</h3>
+          <template v-if="!isMain">
           <div>
             <div class="label">ใช้กับประเภท</div>
             <div class="flex flex-wrap gap-2">
@@ -442,43 +493,7 @@ async function saveO() {
             </div>
             <p class="mt-1 text-xs text-stone-400">ถ้าบริการนั้นยังไม่จำกัด การเลือกที่นี่จะจำกัดให้เหลือเฉพาะตัวเลือกที่เลือกไว้ · ตั้งขอบเขตทั้งหมดได้ที่หน้าตั้งค่าร้าน</p>
           </div>
-          <div v-if="o.priceType === 'perPound'">
-            <div class="label">ราคาต่อปอนด์ (บาท)</div>
-            <MoneyInput v-model="o.pricePerPound" min="0" class="input h-10 w-32" placeholder="0" />
-            <p class="mt-1 text-xs text-stone-400">คิดราคา = ราคาต่อปอนด์ × จำนวนปอนด์ของขนาดที่เลือก (เช่น 50 ฿/ปอนด์ × 3 ปอนด์ = 150 ฿)</p>
-          </div>
-          <div v-else>
-            <div class="label">ราคา (บาท)</div>
-            <div class="-mx-5 overflow-x-auto px-5">
-              <table class="w-full min-w-max text-sm">
-                <thead>
-                  <tr class="text-left text-xs text-stone-500">
-                    <th class="py-2 pr-3 font-medium"></th>
-                    <template v-if="o.priceType === 'fixed'"><th class="px-1 py-2 font-medium">ราคา</th></template>
-                    <th v-for="sz in o.priceType === 'fixed' ? [] : sizeOpts" :key="sz.id" class="px-1 py-2 font-medium">{{ sz.name }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr class="border-t border-stone-100">
-                    <td class="py-1.5 pr-3 font-semibold whitespace-nowrap text-stone-900">ทุกประเภท</td>
-                    <td v-if="o.priceType === 'fixed'" class="px-1 py-1.5"><MoneyInput v-model="o.price" min="0" class="input h-10 w-24" placeholder="0" /></td>
-                    <td v-for="sz in o.priceType === 'fixed' ? [] : sizeOpts" :key="sz.id" class="px-1 py-1.5"><MoneyInput v-model="o.sizePrices[sz.id]" min="0" class="input h-10 w-24" placeholder="0" /></td>
-                  </tr>
-                  <tr v-for="t in types.filter((x) => !o.types.length || o.types.includes(x.id))" :key="t.id" class="border-t border-stone-100">
-                    <td class="py-1.5 pr-3 whitespace-nowrap text-stone-700">{{ t.name }}</td>
-                    <td v-if="o.priceType === 'fixed'" class="px-1 py-1.5"><MoneyInput v-model="o.typePrice[t.id]" min="0" class="input h-10 w-24" :placeholder="String(o.price || 0)" /></td>
-                    <td v-for="sz in o.priceType === 'fixed' ? [] : sizeOpts" :key="sz.id" class="px-1 py-1.5"><MoneyInput v-model="o.typePrices[t.id][sz.id]" min="0" class="input h-10 w-24" :placeholder="String(o.sizePrices[sz.id] || 0)" /></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p class="mt-1 text-xs text-stone-400">
-              แถวประเภทเว้นว่าง = ใช้ราคา "ทุกประเภท" (ตัวเลขจาง) ·
-              {{ o.priceType === 'fixed' ? 'คงที่: บวกครั้งเดียวต่อที่เลือก (กลุ่มแยกชั้นบวกชั้นละครั้ง)' : 'ตามขนาด: เค้กชั้นคิดตามขนาดของแต่ละชั้น' }}
-            </p>
-          </div>
-        </template>
-
+          </template>
         <div v-if="!isType && !isStyle && !isShape && otherGroups.length" class="space-y-3">
           <div v-for="lg in otherGroups" :key="lg.id">
             <div class="label">{{ lg.name }} ที่ใช้ร่วมกับตัวเลือกนี้ได้</div>
@@ -488,6 +503,7 @@ async function saveO() {
           </div>
           <p v-if="blockedNames.length" class="text-xs text-warning-700">ตั้งไว้ไม่ให้ใช้ร่วมกับตัวเลือกนี้: {{ blockedNames.join(', ') }} · กดชิปนั้นเพื่อเปิด</p>
           <p class="text-xs text-stone-400">ชิปที่ไม่ติดคือตัวเลือกที่ใช้ร่วมกับตัวเลือกนี้ไม่ได้ · ติดทุกชิปคือไม่จำกัด · การจำกัดมีผลทั้งสองทาง</p>
+        </div>
         </div>
         <div v-if="isType">
           <div class="label">รูปเค้ก (แสดงที่หน้าร้าน)</div>
@@ -575,6 +591,7 @@ async function saveO() {
           </div>
           <p class="text-xs text-stone-400">ตัวที่เลือกจะถูกติ๊กให้อัตโนมัติและลูกค้าเอาออกไม่ได้ · เปลี่ยนรูปทรงแล้วจะถูกเอาออก</p>
         </div>
+        <h3 class="break-after-avoid font-semibold text-stone-900 text-sm">สูตรและการแสดงผล</h3>
         <RecipeEditor v-model="o.recipe" />
         <AppSwitch v-model="o.active" label="ใช้งาน (แสดงตอนสร้างออร์เดอร์)" class="flex" />
       </div>
