@@ -29,7 +29,7 @@ const show = computed(() => supabaseEnabled && (legacyShow.value || notices.valu
 </script>
 
 <template>
-  <div v-if="show">
+  <template v-if="show">
     <!-- spacer: จองพื้นที่ใต้แถบบนไว้ก่อน แถบจะไม่ถูกดันไปทับเนื้อหาของหน้า -->
     <div class="h-14" aria-hidden="true"></div>
     <div class="sticky top-14 z-10 text-sm" data-sync-bar>
@@ -51,5 +51,5 @@ const show = computed(() => supabaseEnabled && (legacyShow.value || notices.valu
       <div v-else class="flex items-center justify-center gap-2 bg-stone-800 px-4 py-1.5 text-xs text-white" role="status"><span class="brand-ring on-brand" aria-hidden="true"></span>{{ sum.state === 'saving' ? 'กำลังบันทึกขึ้นเซิร์ฟเวอร์…' : 'รอบันทึก…' }}</div>
     </template>
     </div>
-  </div>
+  </template>
 </template>

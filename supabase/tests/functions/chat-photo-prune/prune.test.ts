@@ -20,18 +20,26 @@ const NEW_KEY = 'webchat/c1/new.png'
 const ref = (k: string) => `r2://private/${k}`
 
 let r2Ok = true
+let r2Refused: string[] = []
 let r2Calls: string[][] = []
 const realFetch = globalThis.fetch
 globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
   const req = new Request(input, init)
   if (new URL(req.url).host !== 'files.fake') return realFetch(input, init)
-  r2Calls.push(JSON.parse(String(init?.body ?? '{}')).keys)
-  return new Response('{}', { status: r2Ok ? 200 : 500 })
+  const keys: string[] = JSON.parse(String(init?.body ?? '{}')).keys
+  r2Calls.push(keys)
+  if (!r2Ok) return new Response('{}', { status: 500 })
+  const refused = keys.filter((k) => r2Refused.includes(k))
+  if (refused.length) {
+    return new Response(JSON.stringify({ ok: false, deleted: keys.length - refused.length, refused: refused.map((key) => ({ key, reason: 'ยังถูกอ้างอิงอยู่ในออเดอร์' })) }), { status: 409 })
+  }
+  return new Response(JSON.stringify({ ok: true, deleted: keys.length }), { status: 200 })
 }) as typeof fetch
 
 function seed() {
   r2Calls = []
   r2Ok = true
+  r2Refused = []
   ;(globalThis as any).__DB = {
     t: {
       'public.punpang_kv': [
@@ -78,7 +86,7 @@ Deno.test('ยังไม่ครบ 90 วัน → ไม่ลบอะไ
 Deno.test('ครบกำหนด → ถอดลิงก์ออกจากแชท ลบไฟล์ และลบทะเบียนเฉพาะรายการเก่า', async () => {
   seed()
   const r = await call()
-  assertEquals(r.body, { expired: 1, chatsChanged: 1, r2Deleted: true, registryDeleted: true })
+  assertEquals(r.body, { expired: 1, chatsChanged: 1, deleted: 1, retry: 0, r2Deleted: true, registryDeleted: true })
   assertEquals(r2Calls, [[OLD_KEY]])
   const db = (globalThis as any).__DB.t
   const ch1 = db['public.punpang_chats'].find((c: any) => c.id === 'ch1').data.messages
@@ -86,6 +94,15 @@ Deno.test('ครบกำหนด → ถอดลิงก์ออกจา�
   assertEquals(ch1[1].attachments, [])                       // รูปเก่าถูกถอด
   assertEquals(ch1[0].text, 'สวัสดี')                        // ข้อความไม่หาย
   assertEquals(db['public.punpang_kv'].map((r: any) => r.id), [NEW_KEY])
+})
+
+Deno.test('key ที่ยังถูกอ้างอิงถูกข้าม: ลบส่วนที่ลบได้ คงทะเบียนของ key นั้นไว้ให้รอบหน้า', async () => {
+  seed()
+  r2Refused = [OLD_KEY]
+  const r = await call()
+  assertEquals(r.status, 200)
+  assertEquals(r.body, { expired: 1, chatsChanged: 1, deleted: 0, retry: 1, r2Deleted: false, registryDeleted: true })
+  assertEquals((globalThis as any).__DB.t['public.punpang_kv'].map((x: any) => x.id).includes(OLD_KEY), true)
 })
 
 Deno.test('ลบไฟล์ R2 ไม่สำเร็จ → 502 และทะเบียนยังอยู่ให้รอบถัดไปลองใหม่', async () => {

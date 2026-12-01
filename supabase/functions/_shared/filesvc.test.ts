@@ -33,3 +33,19 @@ Deno.test('isR2Ref / keyOfR2Ref', () => {
   assertEquals(isR2Ref('sb://punpang-slips/o1/x.png'), false)
   assertEquals(keyOfR2Ref('r2://private/o1/x.png'), 'o1/x.png')
 })
+
+Deno.test('svcDeleteDetail: 200 ลบครบ · 409 ลบบางส่วนและคืน key ที่ยังถูกอ้างอิง · ผิดพลาด/เครือข่ายล้ม → ok=false', async () => {
+  const { svcDeleteDetail } = await import('./filesvc.ts')
+  const ok200 = fenv((async () => new Response(JSON.stringify({ ok: true, deleted: 2 }), { status: 200 })) as typeof fetch)
+  assertEquals(await svcDeleteDetail(ok200, ['a', 'b']), { ok: true, deleted: 2, refused: [] })
+
+  const partial = fenv((async () => new Response(JSON.stringify({ ok: false, deleted: 2, refused: [{ key: 'c', reason: 'ยังถูกอ้างอิงอยู่ในออเดอร์' }] }), { status: 409 })) as typeof fetch)
+  assertEquals(await svcDeleteDetail(partial, ['a', 'b', 'c']), { ok: true, deleted: 2, refused: ['c'] })
+  assertEquals(await svcDelete(partial, ['a', 'b', 'c']), false)
+
+  const err = fenv((async () => new Response('{"error":"x"}', { status: 500 })) as typeof fetch)
+  assertEquals(await svcDeleteDetail(err, ['a']), { ok: false, deleted: 0, refused: [] })
+  const broken = fenv((async () => { throw new Error('net') }) as typeof fetch)
+  assertEquals(await svcDeleteDetail(broken, ['a']), { ok: false, deleted: 0, refused: [] })
+  assertEquals(await svcDeleteDetail(ok200, []), { ok: false, deleted: 0, refused: [] })
+})
