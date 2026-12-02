@@ -9,6 +9,7 @@ import { orderCost } from '../../lib/materials'
 import { STATUS, MAIN_KEYS } from '../../lib/constants'
 import { tiersOf } from '../../lib/pricing'
 import { daysBetween } from '../../lib/birthday'
+import { wasteCostOf } from '../../lib/wasteCost'
 import { money, dateTime, toDateStr, dateOnly } from '../../lib/format'
 import ManageShell from '../../components/ManageShell.vue'
 import DatePresets from '../../components/DatePresets.vue'
@@ -49,6 +50,8 @@ const margin = computed(() => (sum.value.total > 0 ? Math.round((sum.value.profi
 
 // ---------- กราฟยอดขาย / กำไร: รายวัน (ช่วงเกิน 62 วัน = รายเดือน) ----------
 const monthly = computed(() => daysBetween(from.value, to.value) + 1 > 62)
+// ต้นทุนของเสียวัตถุดิบในช่วงที่เลือก (ข้อมูลประกอบ ไม่หักจากกำไรข้างต้น)
+const wasteCost = computed(() => wasteCostOf(db.waste, from.value, to.value))
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
 // การจัดกลุ่มรายวัน/รายเดือนอยู่ที่ src/lib/salesTrend.js (ใช้ร่วมกับแดชบอร์ด)
 const buckets = computed(() => bucketByPickup(rows.value.map((r) => ({ pickupAt: r.o.pickupAt, total: r.total, profit: r.profit })), from.value, to.value))
@@ -146,6 +149,8 @@ watch([from, to], () => { rowLimit.value = 50 })
       <div class="card p-3.5"><div class="text-xs text-stone-500">ต้นทุนวัตถุดิบ</div><div class="text-xl font-semibold text-stone-900">{{ money(sum.cost) }}</div></div>
       <div class="card p-3.5"><div class="text-xs text-stone-500">กำไร ({{ margin }}%)</div><div class="text-xl font-semibold" :class="sum.profit >= 0 ? 'text-success-700' : 'text-danger-700'">{{ money(sum.profit) }}</div></div>
     </div>
+
+    <p class="mb-4 text-sm text-stone-500">ของเสียวัตถุดิบในช่วงนี้ (ต้นทุน) <span class="font-semibold text-stone-800">{{ money(wasteCost) }}</span> · ไม่หักจากกำไรข้างต้น</p>
 
     <SectionTabs v-model="tab" :tabs="[{ key: 'summary', label: 'สรุป' }, { key: 'orders', label: 'ออร์เดอร์', badge: rows.length }]" />
 

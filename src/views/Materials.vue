@@ -1,17 +1,29 @@
 <script setup>
 import ThaiDateField from '../components/ThaiDateField.vue'
 import DatePresets from '../components/DatePresets.vue'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { db, can } from '../data/store'
+import { recordWaste } from '../lib/wasteRecord'
+import { wasteCostOf } from '../lib/wasteCost'
 import { MATERIAL_STATUSES, STATUS } from '../lib/constants'
 import { missingRecipes, ordersMaterials, prepList, shortfall } from '../lib/materials'
-import { qty, toDateStr, dateOnly } from '../lib/format'
+import { qty, toDateStr, dateOnly, money } from '../lib/format'
 import { printKitchen } from '../lib/printKitchen'
 import { isNative } from '../lib/nativeDevices'
 import AppIcon from '../components/AppIcon.vue'
 import KitchenTabs from '../components/KitchenTabs.vue'
 
 const tab = ref('prep')
+// บันทึกของเสียวัตถุดิบ (ฟอร์มสั้น: เลือกวัตถุดิบ จำนวน เหตุผล)
+const waste = reactive({ ingredientId: '', qty: '', reason: '' })
+const wasteErr = ref('')
+const todayWasteCost = computed(() => wasteCostOf(db.waste, toDateStr(new Date()), toDateStr(new Date())))
+function doWaste() {
+  const r = recordWaste({ ingredientId: waste.ingredientId, qty: waste.qty, reason: waste.reason })
+  if (r.error) return (wasteErr.value = r.error)
+  wasteErr.value = ''
+  Object.assign(waste, { qty: '', reason: '' })
+}
 const today = toDateStr(new Date())
 const from = ref(today)
 const to = ref(today)
@@ -185,6 +197,23 @@ function setFrom(v) {
           </div>
         </div>
       </div>
+
+      <section v-if="can('viewMaterials')" class="card mt-4 space-y-3" aria-label="บันทึกของเสีย">
+        <div class="card-title"><AppIcon name="trash" :size="18" class="text-brand-600" /> บันทึกของเสียวัตถุดิบ</div>
+        <div class="grid gap-3 sm:grid-cols-3">
+          <select v-model="waste.ingredientId" class="input" aria-label="วัตถุดิบ">
+            <option value="">เลือกวัตถุดิบ</option>
+            <option v-for="m in db.ingredients" :key="m.id" :value="m.id">{{ m.name }} ({{ m.unit }})</option>
+          </select>
+          <input v-model="waste.qty" type="number" min="0" step="any" class="input" placeholder="จำนวน" aria-label="จำนวนของเสีย" />
+          <input v-model="waste.reason" class="input" placeholder="เหตุผล เช่น หมดอายุ" aria-label="เหตุผล" />
+        </div>
+        <p v-if="wasteErr" class="text-sm text-danger-700">{{ wasteErr }}</p>
+        <div class="flex items-center justify-between gap-3">
+          <p class="text-xs text-stone-500">ต้นทุนของเสียวันนี้ {{ money(todayWasteCost) }}</p>
+          <button class="btn-primary h-10 px-4" @click="doWaste">บันทึกของเสีย</button>
+        </div>
+      </section>
     </div>
   </div>
 </template>

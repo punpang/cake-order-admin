@@ -264,6 +264,10 @@ async function startData(staff) {
   syncs = []
   const [items, customers, config, orders, acct, chats, shifts, users, store, client] = await Promise.all([import('./itemsSync'), import('./customersSync'), import('./configSync'), import('./ordersSync'), import('./acctSync'), import('./chatSync'), import('./shiftsSync'), import('./usersSync'), import('../data/store'), getSupabase()])
   const { db } = store
+  // ของเสีย 90 วันล่าสุด: โหลดเบื้องหลัง (ไม่บล็อกการเปิดแอป)
+  import('./wasteSync').then((w) => w.loadWaste(client, new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10)))
+    .then((r) => { if (!r.error) db.waste.splice(0, db.waste.length, ...r.rows.map((x) => ({ ...x, synced: true }))) })
+    .catch(() => {})
   // สำเร็จรูปสาธารณะที่ถอนการเผยแพร่แล้ว → ลบไฟล์ (เฉพาะผู้มีสิทธิ์จัดการ)
   const storage = await import('./storage')
   // ใช้/ยกเลิกใช้แต้มแบบอะตอมิกบนเซิร์ฟเวอร์ (RPC ล็อกแถวลูกค้า → ตัดแต้ม + แก้ออร์เดอร์ในธุรกรรมเดียว) แล้วดึงแถวล่าสุดของออร์เดอร์/ลูกค้ามาแทนที่

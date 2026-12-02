@@ -342,3 +342,6 @@ pncode=$?
 pkcode=$?
 [ "$pkcode" = "0" ] && echo "✓ pos_parked_guard.test.sql ผ่านทั้งหมด" || echo "✗ pos_parked_guard.test.sql ล้มเหลว"
 [ "$pkcode" = "0" ] || exit "$pkcode"
+"${PSQL[@]}" -d "$DB" -f supabase/tests/waste_rls.test.sql
+wcode=$?
+[ "$wcode" = "0" ] && echo "✓ waste_rls.test.sql ผ่านทั้งหมด" || echo "✗ waste_rls.test.sql ล้มเหลว"
