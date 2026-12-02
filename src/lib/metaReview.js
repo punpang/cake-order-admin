@@ -13,9 +13,9 @@ export function sendStatus(r) {
   return `Send failed: ${r.error || 'unknown error'}`
 }
 
-// แชท Facebook ที่มี PSID → รายการผู้รับ
+// แชท Facebook ที่มี PSID → รายการผู้รับ (ไม่แสดงชื่อลูกค้าจริงในหน้ารีวิว)
 export function facebookRecipients(chats) {
   return (chats || [])
     .filter((c) => c.channel === 'facebook' && c.externalId)
-    .map((c) => ({ psid: c.externalId, label: `${c.profileName || 'Customer'} (ID …${String(c.externalId).slice(-4)})` }))
+    .map((c) => ({ psid: c.externalId, label: `Conversation (ID …${String(c.externalId).slice(-4)})` }))
 }
