@@ -2,7 +2,9 @@
 // ปิดแล้ว = บิลหน้าร้านที่ไม่ใช่บิลค้างชำระ (pos_pending) · บิลที่ยกเลิกยังแสดง แต่หน้าเรียกไม่นับยอด
 import { returnedByMethod } from './refund.js'
 
-export const isClosedPosBill = (o) => !!o && o.channel === 'pos' && o.status !== 'pos_pending'
+// บิลพักไว้ (pos_parked) และบิลที่เรียกกลับมาขายแล้ว (ยกเลิกแบบ kind 'resumed') ไม่ใช่บิลปิดจริง จึงไม่แสดงในรายการบิลย้อนหลัง
+export const isParkedOrResumed = (o) => o?.status === 'pos_parked' || (o?.status === 'cancelled' && o?.cancel?.kind === 'resumed')
+export const isClosedPosBill = (o) => !!o && o.channel === 'pos' && o.status !== 'pos_pending' && !isParkedOrResumed(o)
 
 // วันที่ขายของบิลหน้าร้าน (YYYY-MM-DD) ใช้ pickupAt ก่อน เพราะเป็นเวลาท้องถิ่นและตรงกับตัวกรองฐานข้อมูล
 export const posBillDay = (o) => String(o?.pickupAt || o?.createdAt || '').slice(0, 10)

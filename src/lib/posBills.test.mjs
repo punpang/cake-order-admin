@@ -1,6 +1,6 @@
 // ทดสอบบิล POS ที่ปิดแล้วย้อนหลัง (src/lib/posBills.js) · รัน: node src/lib/posBills.test.mjs
 import assert from 'node:assert/strict'
-import { isClosedPosBill, posBillDay, closedPosBillsInRange, payMethodsOf, posMethodTotals, filterPosBills } from './posBills.js'
+import { isClosedPosBill, isParkedOrResumed, posBillDay, closedPosBillsInRange, payMethodsOf, posMethodTotals, filterPosBills } from './posBills.js'
 
 let fail = 0
 const t = (name, fn) => { try { fn(); console.log(`PASS ${name}`) } catch (e) { fail++; console.log(`FAIL ${name}: ${e.message}`) } }
@@ -21,6 +21,15 @@ t('isClosedPosBill: บิลหน้าร้านที่ปิดแล้
   assert.equal(isClosedPosBill(pending), false)
   assert.equal(isClosedPosBill(online), false)
   assert.equal(isClosedPosBill(null), false)
+})
+t('บิลพักไว้ และบิลที่เรียกกลับมาขายแล้ว ไม่นับเป็นบิลปิด', () => {
+  const parked = bill('parked', { status: 'pos_parked' })
+  const resumed = bill('resumed', { status: 'cancelled', cancel: { kind: 'resumed', reason: 'เรียกกลับมาขาย' } })
+  assert.equal(isParkedOrResumed(parked), true)
+  assert.equal(isParkedOrResumed(resumed), true)
+  assert.equal(isClosedPosBill(parked), false)
+  assert.equal(isClosedPosBill(resumed), false)
+  assert.equal(isClosedPosBill(cancelled), true) // ยกเลิกปกติยังนับเป็นบิลปิด
 })
 t('posBillDay: ใช้วันจาก pickupAt (เวลาท้องถิ่น) ก่อน createdAt', () => {
   assert.equal(posBillDay(b), '2026-11-11')
