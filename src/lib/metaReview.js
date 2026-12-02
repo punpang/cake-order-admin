@@ -17,5 +17,5 @@ export function sendStatus(r) {
 export function facebookRecipients(chats) {
   return (chats || [])
     .filter((c) => c.channel === 'facebook' && c.externalId)
-    .map((c) => ({ psid: c.externalId, label: c.profileName || c.externalId }))
+    .map((c) => ({ psid: c.externalId, label: `${c.profileName || 'Customer'} (ID …${String(c.externalId).slice(-4)})` }))
 }

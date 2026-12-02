@@ -20,7 +20,7 @@ t('ผลการส่งแสดงเป็นภาษาอังกฤ�
   assert.equal(sendStatus(null), '')
 })
 
-t('เลือกเฉพาะแชท Facebook ที่มี PSID', () => {
+t('เลือกเฉพาะแชท Facebook ที่มี PSID และแยกชื่อซ้ำด้วยรหัสท้าย', () => {
   const chats = [
     { channel: 'facebook', externalId: 'p1', profileName: 'ลูกค้า A' },
     { channel: 'instagram', externalId: 'i1', profileName: 'IG' },
@@ -28,8 +28,8 @@ t('เลือกเฉพาะแชท Facebook ที่มี PSID', () =>
     { channel: 'facebook', externalId: 'p2' },
   ]
   assert.deepEqual(facebookRecipients(chats), [
-    { psid: 'p1', label: 'ลูกค้า A' },
-    { psid: 'p2', label: 'p2' },
+    { psid: 'p1', label: 'ลูกค้า A (ID …p1)' },
+    { psid: 'p2', label: 'Customer (ID …p2)' },
   ])
   assert.deepEqual(facebookRecipients(null), [])
 })
