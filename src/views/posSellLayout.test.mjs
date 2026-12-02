@@ -58,6 +58,13 @@ t('ปุ่มจำนวนและลบในตะกร้ามีข�
   assert.match(block, /class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-danger/)
 })
 
+t('พักบิล: มีปุ่มพักบิลในตะกร้า และส่วนบิลที่พักไว้ในแท็บบิลของกะ', () => {
+  assert.match(tpl, /aria-label="พักบิล" @click="parkBill"/)
+  assert.match(tpl, /aria-label="บิลที่พักไว้"/)
+  assert.match(tpl, /:aria-label="`เรียกบิล \$\{o\.code\} กลับมาขาย`" @click="resumeParked\(o\)"/)
+  assert.match(script, /parkPosBill, resumeParkedPosBill/)
+})
+
 if (fail) {
   console.log(`✗ ไม่ผ่าน ${fail} รายการ`)
   process.exit(1)

@@ -10,7 +10,9 @@ import {
   db, can, currentShift, openShift, closeShift, shiftSummary, shiftBills, posPromoInfo, posSale, voidPosSale, addPosPartial, editPosPending, finishPosBill, pointsFor, vatNow,
   customerPoints, posCoupons, findCustomer, modsOf, modsText, lineKey, pendingRewards, notShownCount, posHandOver, posCouponProblem, sweepCoupons, claimPosCoupons, releaseCoupons,
   newPosQrRef, posQrExpired, issueLuckyToken, reserveBillId, prepQueue, markPrepDone, remoteCustomerSearch, searchCustomersNow,
+  parkPosBill, resumeParkedPosBill,
 } from '../data/store'
+import { isParkedOrResumed } from '../lib/posBills'
 import { activeSecondsLeft, expiringSoon, pointBalance, conversionPlan } from '../lib/loyalty'
 import { staffCardRemote, quoteRemote } from '../lib/memberRemote'
 import { displayMember } from '../lib/displayMember'
@@ -146,6 +148,33 @@ async function clearCart() {
   remember('ล้างตะกร้าแล้ว')
   cart.value = []
   cartOpen.value = false
+}
+// พักบิล: เก็บตะกร้า สมาชิก คูปอง และส่วนลดไว้ในบิลพัก แล้วเคลียร์หน้าขายให้ลูกค้าคนถัดไป
+async function parkBill() {
+  if (!cart.value.length) return
+  if (!(await askConfirm({ title: 'พักบิล', message: `พักสินค้า ${count.value} ชิ้นไว้ เรียกกลับมาขายทีหลังได้`, okText: 'พักบิล' }))) return
+  const r = parkPosBill({ cart: cart.value, customerId: member.value?.id || null, couponIds: couponIds.value, discount: can('adjustPrice') ? Number(discount.value) || 0 : 0 })
+  if (r.error) return showToast(r.error, 4000, 'error')
+  cart.value = []
+  member.value = null
+  memberChoice.value = null
+  couponIds.value = []
+  discount.value = ''
+  cartOpen.value = false
+  showToast(`พักบิล ${r.order.code} แล้ว`, 3000)
+}
+// เรียกบิลที่พักกลับมาขาย: ถ้าตะกร้าปัจจุบันมีของ ต้องยืนยันก่อนแทนที่
+async function resumeParked(o) {
+  if (cart.value.length && !(await askConfirm({ title: 'เรียกบิลที่พัก', message: 'ตะกร้าปัจจุบันจะถูกแทนที่ด้วยบิลที่พักไว้', okText: 'เรียกบิล', danger: true }))) return
+  const r = resumeParkedPosBill(o)
+  if (r.error) return showToast(r.error, 4000, 'error')
+  cart.value = r.cart
+  const c = r.customerId ? findCustomer(r.customerId) : null
+  if (c) pickMember(c)
+  else chooseNoMember()
+  couponIds.value = r.couponIds
+  discount.value = r.discount ? String(r.discount) : ''
+  showToast(`เรียกบิล ${o.code} กลับมาแล้ว`, 3000)
 }
 // ปัดซ้ายที่บรรทัดบนมือถือเพื่อลบ (ตัวเสริม · วิธีหลักคือปุ่มถังขยะ/✕)
 const swipe = { x: 0, y: 0 }
@@ -1052,7 +1081,10 @@ const print = async () => {
 }
 
 // ---------- บิลของกะ ----------
-const bills = computed(() => (shift.value ? shiftBills(shift.value.id) : []))
+const bills = computed(() => (shift.value ? shiftBills(shift.value.id).filter((o) => !isParkedOrResumed(o)) : []))
+// บิลที่พักไว้ในกะนี้ (รอเรียกกลับมาขาย)
+const parkedBills = computed(() => (shift.value ? shiftBills(shift.value.id).filter((o) => o.status === 'pos_parked') : []))
+const parkedQty = (o) => (o.parked?.cart || []).reduce((s, l) => s + (Number(l.qty) || 0), 0)
 // ยกเลิกบิล: เลือกคืนเป็น เงินสด / ธนาคาร / คะแนนสะสม (แบ่งได้) · ค่าตั้งต้น = คืนเต็มตามช่องทางที่จ่ายมา
 const voidFor = ref(null)
 const vd = reactive({ reason: 'ยกเลิกบิล', refunds: [], note: '', error: '' })
@@ -1218,7 +1250,7 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
       >
         <div class="flex items-center justify-between border-b border-stone-100 px-4 py-3">
           <span class="font-semibold text-stone-900">ตะกร้า <span class="text-stone-400">{{ count }}</span></span>
-          <span class="flex items-center gap-3"><button v-if="cart.length" type="button" class="text-sm text-danger-700 underline" aria-label="ล้างตะกร้า" @click="clearCart">ล้างตะกร้า</button><button type="button" class="text-sm text-stone-500 lg:hidden" @click="cartOpen = false">ปิด</button></span>
+          <span class="flex items-center gap-3"><button v-if="cart.length && can('pos')" type="button" class="text-sm text-brand-700 underline" aria-label="พักบิล" @click="parkBill">พักบิล</button><button v-if="cart.length" type="button" class="text-sm text-danger-700 underline" aria-label="ล้างตะกร้า" @click="clearCart">ล้างตะกร้า</button><button type="button" class="text-sm text-stone-500 lg:hidden" @click="cartOpen = false">ปิด</button></span>
         </div>
         <div class="border-b border-stone-100 p-4">
           <div class="mb-3 flex items-start justify-between gap-2">
@@ -1295,6 +1327,15 @@ const closedShifts = computed(() => db.shifts.filter((s) => s.closedAt).slice(0,
     <!-- บิลของกะ -->
     <section v-else-if="tab === 'bills'" class="card">
       <div class="mb-2 flex justify-end"><RouterLink to="/admin/pos/bills" class="text-sm font-medium text-brand-700 underline">ดูบิลที่ปิดแล้วทุกกะ →</RouterLink></div>
+      <div v-if="parkedBills.length" class="mb-4 rounded-2xl bg-warning-50 p-3 ring-1 ring-warning-200" aria-label="บิลที่พักไว้">
+        <div class="mb-2 text-sm font-semibold text-warning-800">บิลที่พักไว้ · {{ parkedBills.length }}</div>
+        <ul class="divide-y divide-warning-100">
+          <li v-for="o in parkedBills" :key="o.id" class="flex items-center justify-between gap-2 py-2">
+            <span class="min-w-0 truncate text-sm text-stone-700">{{ o.code }} · {{ parkedQty(o) }} ชิ้น · {{ o.customerId ? (findCustomer(o.customerId)?.name || 'สมาชิก') : 'ลูกค้าทั่วไป' }}</span>
+            <button v-if="can('pos')" type="button" class="btn-primary h-9 shrink-0 px-2.5 text-xs" :aria-label="`เรียกบิล ${o.code} กลับมาขาย`" @click="resumeParked(o)">เรียกกลับ</button>
+          </li>
+        </ul>
+      </div>
       <p v-if="!bills.length" class="py-8 text-center text-sm text-stone-500">ยังไม่มีบิลในกะนี้</p>
       <ul class="divide-y divide-stone-100">
         <li v-for="o in bills" :key="o.id" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" :class="o.status === 'cancelled' ? 'opacity-60' : ''">
