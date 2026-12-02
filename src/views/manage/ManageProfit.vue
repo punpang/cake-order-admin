@@ -12,6 +12,7 @@ import { daysBetween } from '../../lib/birthday'
 import { money, dateTime, toDateStr, dateOnly } from '../../lib/format'
 import ManageShell from '../../components/ManageShell.vue'
 import DatePresets from '../../components/DatePresets.vue'
+import { bucketByPickup } from '../../lib/salesTrend'
 
 // สรุปกำไรตามวันนัดรับ (ไม่นับออร์เดอร์ที่ยกเลิก) กำไร = ยอดรวม − ต้นทุนวัตถุดิบ
 const d = new Date()
@@ -49,24 +50,8 @@ const margin = computed(() => (sum.value.total > 0 ? Math.round((sum.value.profi
 // ---------- กราฟยอดขาย / กำไร: รายวัน (ช่วงเกิน 62 วัน = รายเดือน) ----------
 const monthly = computed(() => daysBetween(from.value, to.value) + 1 > 62)
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
-const buckets = computed(() => {
-  const list = []
-  const d = new Date(`${from.value}T00:00`)
-  const end = new Date(`${to.value}T00:00`)
-  if (monthly.value) d.setDate(1)
-  while (d <= end && list.length < 400) {
-    const key = monthly.value ? toDateStr(d).slice(0, 7) : toDateStr(d)
-    list.push({ key, sales: 0, profit: 0, count: 0 })
-    if (monthly.value) d.setMonth(d.getMonth() + 1)
-    else d.setDate(d.getDate() + 1)
-  }
-  const map = new Map(list.map((b) => [b.key, b]))
-  for (const r of rows.value) {
-    const b = map.get(monthly.value ? r.o.pickupAt.slice(0, 7) : r.o.pickupAt.slice(0, 10))
-    if (b) Object.assign(b, { sales: b.sales + r.total, profit: b.profit + r.profit, count: b.count + 1 })
-  }
-  return list
-})
+// การจัดกลุ่มรายวัน/รายเดือนอยู่ที่ src/lib/salesTrend.js (ใช้ร่วมกับแดชบอร์ด)
+const buckets = computed(() => bucketByPickup(rows.value.map((r) => ({ pickupAt: r.o.pickupAt, total: r.total, profit: r.profit })), from.value, to.value))
 const chartMax = computed(() => Math.max(1, ...buckets.value.map((b) => Math.max(b.sales, b.profit))))
 // เลือกวันตามตำแหน่งนิ้ว/เมาส์บนกราฟ
 function scrub(e) {
