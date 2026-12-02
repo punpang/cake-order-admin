@@ -24,6 +24,7 @@ import { OCCASIONS } from '../lib/occasion'
 import { cashServicesOf } from '../lib/cashService'
 import SmsTick from '../components/SmsTick.vue'
 import { recentCustomerIds } from '../lib/recentCustomers'
+import { reorderItemsFrom } from '../lib/orderCopy'
 
 // ใช้ได้ 2 แบบ: หน้าเต็ม (/orders/new) หรือแผงในแชท (embedded + draft ของแชทจาก store → สลับไปมาข้อมูลไม่หาย)
 const props = defineProps({
@@ -63,6 +64,11 @@ const step = toRef(form, 'step')
 if (!props.draft && typeof route.query.customer === 'string' && findCustomer(route.query.customer)) {
   form.customerId = route.query.customer
   step.value = 1
+}
+// สั่งซ้ำ: /orders/new?customer=<id>&copy=<orderId> → ใส่รายการจากออเดอร์เดิม (วันรับเลือกใหม่เอง)
+if (!props.draft && typeof route.query.copy === 'string') {
+  const src = db.orders.find((o) => o.id === route.query.copy)
+  if (src && form.items.length === 0) form.items = reorderItemsFrom(src)
 }
 const birthday = computed(() => parseBirthday(form.birthday).value)
 
