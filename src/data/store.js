@@ -394,6 +394,7 @@ export const db = reactive({
   ],
 
   // วัตถุดิบ (ตัวอย่าง)
+  waste: [], // ของเสียวัตถุดิบ (append-only · ซิงก์กับ punpang_waste)
   ingredients: [
     // ต้นทุน: packSize = ขนาดแพ็ก (หน่วยเดียวกับ unit), packPrice = ราคาต่อแพ็ก
     { id: 'm1', name: 'แป้งเค้ก', unit: 'g', packSize: 1000, packPrice: 45, active: true },
@@ -4541,6 +4542,7 @@ export function removePromo(list, id) {
 export function addStock(item, n) {
   item.stock = Math.max(0, (Number(item.stock) || 0) + (Number(n) || 0))
 }
+
 
 // ตัวอย่างแชท (Facebook ผูกแล้ว / Facebook เกิน 24 ชม.)
 function seedChats() {
