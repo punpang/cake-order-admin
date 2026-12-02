@@ -143,6 +143,7 @@ const router = createRouter({
     { path: '/admin/settings/line-history', component: () => import('./views/manage/ManageLineHistory.vue'), meta: { perms: ['chat'] } },
     { path: '/admin/settings/birthdays', component: ManageBirthdays },
     { path: '/admin/settings/integrations', component: ManageIntegrations },
+    { path: '/admin/meta-review', component: () => import('./views/MetaReview.vue'), meta: { perms: ['manage'], data: ['chats'] } },
     { path: '/admin/settings/retail', component: ManageRetail },
     { path: '/admin/settings/storefront', component: ManageStorefront, meta: { data: ['retailStats', 'rec:reviews'] } },
     { path: '/admin/settings/gallery', component: ManageGallery },
