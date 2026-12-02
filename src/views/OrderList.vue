@@ -20,6 +20,7 @@ import { getSupabase } from '../lib/supabase'
 import { loadOrdersInRange, searchOrdersRemote, countOrders } from '../lib/ordersSync'
 import { fetchPendingPosHoldIds, loadPendingPosOrders } from '../lib/posHold'
 import { quietly } from '../lib/loading'
+import { urgencyOf, inTodayView } from '../lib/orderUrgency'
 
 const status = ref('')
 // PC (≥1024): สลับมุมมอง การ์ด ↔ แถวหนาแน่น · จำค่าที่เลือกไว้ในเบราว์เซอร์
@@ -73,6 +74,8 @@ const bdOpen = ref(false)
 
 // บิลหน้าร้าน (POS) ซ่อนไว้ก่อน กดชิปเพื่อแสดง
 const showPos = ref(false)
+// ป้ายความเร่งด่วนตามวันนัดรับ (เลยกำหนด / วันนี้ / พรุ่งนี้)
+const URG_CLS = { overdue: 'bg-danger-100 text-danger-800', today: 'bg-warning-100 text-warning-800', tomorrow: 'bg-info-100 text-info-800' }
 // คิวบิลหน้าร้านที่ผลตรวจพบรายการเสี่ยงและยังไม่มีผู้จัดการตรวจ (ผู้จัดการเท่านั้น · ไม่กันการขาย)
 const posHoldIds = ref([])
 const posHoldSet = computed(() => new Set(posHoldIds.value))
@@ -129,9 +132,21 @@ async function runFetch() {
   }
   const term = q.value.trim()
   const scope = { from: from.value, to: to.value, openOnly: !from.value && !to.value, fulfillment: fulfill.value, includePos: showPos.value, payState: payState.value }
+  // ค่าเริ่มต้น (นัดรับวันนี้): โหลดเพิ่มออร์เดอร์ที่ยังเปิดอยู่และเลยวันนัดรับ เพื่อไม่ให้งานค้างหายจากหน้า
+  const yest = toDateStr(new Date(Date.now() - 86400e3))
   const [r, cnt] = term
     ? [await searchOrdersRemote(client, term), null]
-    : await Promise.all([loadOrdersInRange(client, { ...scope, status: status.value }), countOrders(client, scope)])
+    : isToday.value
+      ? await (async () => {
+        const [today, overdue, c] = await Promise.all([
+          loadOrdersInRange(client, { ...scope, status: status.value }),
+          loadOrdersInRange(client, { to: yest, openOnly: true, status: status.value, fulfillment: fulfill.value, includePos: showPos.value, payState: payState.value }),
+          countOrders(client, scope),
+        ])
+        if (today.error || overdue.error) return [{ error: today.error || overdue.error }, c]
+        return [{ items: [...today.items, ...overdue.items] }, c]
+      })()
+      : await Promise.all([loadOrdersInRange(client, { ...scope, status: status.value }), countOrders(client, scope)])
   if (seq !== reqSeq) return // มีการเปลี่ยนตัวกรองใหม่ระหว่างรอ
   if (r.error) { serverRows.value = null; searchedServer.value = false; serverCounts.value = null; return }
   serverRows.value = r.items
@@ -157,7 +172,7 @@ const list = computed(() => {
   const s = q.value.trim().toLowerCase()
   return visible.value
     .filter((o) => !status.value || o.status === status.value)
-    .filter((o) => !dateActive.value || !from.value || o.pickupAt.slice(0, 10) >= from.value)
+    .filter((o) => !dateActive.value || !from.value || o.pickupAt.slice(0, 10) >= from.value || (isToday.value && inTodayView(o)))
     .filter((o) => !dateActive.value || !to.value || o.pickupAt.slice(0, 10) <= to.value)
     .filter((o) => !fulfill.value || o.fulfillment === fulfill.value)
     .filter(payMatch)
@@ -352,7 +367,7 @@ async function applyBulk() {
     <div v-if="isToday && searching && !filtersOpen" data-search-all class="mb-3 rounded-2xl bg-brand-50 px-3.5 py-2 text-sm text-brand-900"><b>ค้นหาในออร์เดอร์ทุกวัน</b> <span class="whitespace-nowrap">({{ list.length }} รายการ)</span></div>
     <div v-else-if="isToday && !filtersOpen" data-today-banner class="mb-3 flex items-center gap-3 rounded-2xl bg-brand-50 px-3.5 py-2">
       <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600"><AppIcon name="calendar" :size="18" /></span>
-      <span class="min-w-0 flex-1 text-sm text-brand-900"><b>แสดงเฉพาะนัดรับวันนี้</b> <span class="whitespace-nowrap">({{ list.length }} จาก {{ totalCount }})</span></span>
+      <span class="min-w-0 flex-1 text-sm text-brand-900"><b>นัดรับวันนี้และที่เลยกำหนด</b> <span class="whitespace-nowrap">({{ list.length }} จาก {{ totalCount }})</span></span>
       <button type="button" class="btn-outline h-11 shrink-0 px-4" aria-label="ดูทั้งหมด (ลบตัวกรอง นัดรับ วันนี้)" @click="clearFilter('date')">ดูทั้งหมด</button>
     </div>
 
@@ -436,7 +451,7 @@ async function applyBulk() {
             <span class="shrink-0">{{ o.fulfillment === 'delivery' ? 'จัดส่ง' : 'รับที่ร้าน' }}</span><span aria-hidden="true">·</span>
             <span class="truncate">{{ o.items[0]?.name }}<template v-if="o.items.length > 1"> +{{ o.items.length - 1 }}</template></span>
           </span>
-          <span class="flex shrink-0 flex-wrap items-center justify-end gap-1"><StatusBadge :status="o.status" /><PayDueBadge :order="o" short /><span v-if="customerPending(o).length" class="rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-info-700">รอตรวจสลิป</span></span>
+          <span class="flex shrink-0 flex-wrap items-center justify-end gap-1"><span v-if="urgencyOf(o)" class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="URG_CLS[urgencyOf(o).level]">{{ urgencyOf(o).label }}</span><StatusBadge :status="o.status" /><PayDueBadge :order="o" short /><span v-if="customerPending(o).length" class="rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-info-700">รอตรวจสลิป</span></span>
           <span class="text-right font-semibold text-stone-900 tabular-nums">{{ money(t.total) }}</span>
           <span class="text-right text-xs font-medium">
             <template v-if="o.status === 'cancelled'"><span class="text-stone-500">ยกเลิกแล้ว</span></template>
@@ -470,7 +485,7 @@ async function applyBulk() {
             <div class="min-w-0 flex-1">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 truncate font-semibold text-stone-900">{{ c?.name }}</div>
-                <span class="flex shrink-0 flex-col items-end gap-1"><StatusBadge :status="o.status" /><PayDueBadge :order="o" short /><span v-if="customerPending(o).length" class="rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-info-700">รอตรวจสลิป</span></span>
+                <span class="flex shrink-0 flex-col items-end gap-1"><span v-if="urgencyOf(o)" class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="URG_CLS[urgencyOf(o).level]">{{ urgencyOf(o).label }}</span><StatusBadge :status="o.status" /><PayDueBadge :order="o" short /><span v-if="customerPending(o).length" class="rounded-full bg-info-50 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-info-700">รอตรวจสลิป</span></span>
               </div>
               <div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-stone-500">
                 <AppIcon :name="o.fulfillment === 'delivery' ? 'truck' : 'store'" :size="14" class="shrink-0" />
