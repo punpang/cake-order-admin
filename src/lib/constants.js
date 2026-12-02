@@ -12,6 +12,12 @@ export const STATUS = {
   cancelled: { label: 'ยกเลิก', cls: 'bg-danger-100 text-danger-700', dot: 'bg-rose-500', bar: 'bg-rose-300' },
 }
 
+// สถานะบิลหน้าร้านที่ไม่ใช่ออร์เดอร์ปกติ: แสดงป้ายได้ แต่ไม่ใช่ชิปกรองของหน้าออร์เดอร์
+export const POS_STATUS = {
+  pos_pending: { label: 'รอชำระ (หน้าร้าน)', cls: 'bg-warning-100 text-warning-800', dot: 'bg-amber-500' },
+  pos_parked: { label: 'พักบิล', cls: 'bg-info-100 text-info-800', dot: 'bg-sky-500' },
+}
+
 export const ROLES = {
   admin: 'แอดมิน',
   sales: 'พนักงานขาย',
