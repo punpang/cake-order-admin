@@ -3,6 +3,7 @@ import MoneyInput from '../components/MoneyInput.vue'
 import { orderNo } from '../lib/format'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { loadOneOrder } from '../lib/staffAuth'
+import { useRouter } from 'vue-router'
 import {
   can, findOrder, findCustomer, setStatus, reportPayment, confirmPayment, receivePaymentNow, revertStatus, setAdjustment, cancelOrder, countPickups,
   updatePaymentRequest, cancelPaymentRequest, cancelConfirmedPayment,
@@ -63,6 +64,12 @@ import { GATE_MESSAGE, gateBlocks } from '../lib/orderGate'
 
 const props = defineProps({ id: { type: String, required: true } })
 const order = computed(() => findOrder(props.id))
+const router = useRouter()
+// สั่งซ้ำ: เปิดฟอร์มออเดอร์ใหม่ของลูกค้าคนเดิม พร้อมรายการจากออเดอร์นี้ (วันรับต้องเลือกใหม่)
+function doReorder() {
+  if (!order.value?.customerId) return
+  router.push({ path: '/admin/orders/new', query: { customer: order.value.customerId, copy: order.value.id } })
+}
 onMounted(() => { if (!findOrder(props.id)) loadOneOrder(props.id) })
 // ใบกำกับภาษีของออร์เดอร์เก่า (นอกช่วงที่โหลด) → ดึงมาก่อน ใช้แสดงสถานะใบ และกันย้อนสถานะออร์เดอร์ที่ออกใบแล้ว
 watch(() => props.id, (id) => ensureOrderInvoices(id), { immediate: true })
@@ -725,6 +732,7 @@ async function saveCancel() {
         <AppIcon name="alert" :size="16" /> ยังค้างชำระ {{ money(t.balance) }} ส่งมอบไม่ได้
       </p>
       <div class="mx-auto flex max-w-page flex-wrap gap-2 lg:px-4">
+        <button v-if="can('createOrder') && order.customerId" class="btn-outline px-3 sm:px-4" aria-label="สั่งซ้ำ" title="เปิดออเดอร์ใหม่จากรายการนี้" @click="doReorder"><AppIcon name="plus" :size="16" /> <span class="hidden sm:inline">สั่งซ้ำ</span></button>
         <button v-if="canRevertUi" class="btn-outline px-3 sm:px-4" aria-label="ย้อนสถานะ" title="กลับไปสถานะก่อนหน้า" @click="openRevert"><AppIcon name="back" :size="16" /> <span class="hidden sm:inline">ย้อนสถานะ</span></button>
         <button v-if="can('cancel') && !closed" class="btn-danger px-3 sm:px-4" aria-label="ยกเลิกออร์เดอร์" @click="openCancel">
           <AppIcon name="x" :size="16" /> <span :class="primaryAction ? 'hidden sm:inline' : ''">ยกเลิกออร์เดอร์</span>
