@@ -138,13 +138,17 @@ async function runFetch() {
     ? [await searchOrdersRemote(client, term), null]
     : isToday.value
       ? await (async () => {
-        const [today, overdue, c] = await Promise.all([
+        const overdueScope = { to: yest, openOnly: true, fulfillment: fulfill.value, includePos: showPos.value, payState: payState.value }
+        const [today, overdue, c, oc] = await Promise.all([
           loadOrdersInRange(client, { ...scope, status: status.value }),
-          loadOrdersInRange(client, { to: yest, openOnly: true, status: status.value, fulfillment: fulfill.value, includePos: showPos.value, payState: payState.value }),
+          loadOrdersInRange(client, { ...overdueScope, status: status.value }),
           countOrders(client, scope),
+          countOrders(client, overdueScope),
         ])
         if (today.error || overdue.error) return [{ error: today.error || overdue.error }, c]
-        return [{ items: [...today.items, ...overdue.items] }, c]
+        // นับรวมออร์เดอร์ค้างเข้าตัวเลข "แสดง X จาก Y" และป้ายสถานะให้ตรงกับรายการที่แสดง
+        const sum = (a, b) => (a && b && !a.error && !b.error ? { ...a, all: a.all + b.all, pos: (a.pos || 0) + (b.pos || 0), byStatus: Object.fromEntries(Object.keys({ ...a.byStatus, ...b.byStatus }).map((k) => [k, (a.byStatus?.[k] || 0) + (b.byStatus?.[k] || 0)])) } : a)
+        return [{ items: [...today.items, ...overdue.items] }, c && !c.error && oc && !oc.error ? sum(c, oc) : c]
       })()
       : await Promise.all([loadOrdersInRange(client, { ...scope, status: status.value }), countOrders(client, scope)])
   if (seq !== reqSeq) return // มีการเปลี่ยนตัวกรองใหม่ระหว่างรอ

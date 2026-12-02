@@ -30,6 +30,7 @@ try {
     await page.getByText('เลยกำหนด', { exact: true }).first().waitFor({ timeout: 10000 })
     assert.equal(await page.getByText('เลยกำหนด', { exact: true }).count(), 1, 'ออร์เดอร์ที่เลยกำหนดควรมีป้ายเพียง 1 ที่ (แถวตารางหรือการ์ดของขนาดจอนี้)')
     assert.ok(await page.getByText('วันนี้', { exact: true }).count() >= 1, 'ต้องมีป้ายวันนี้')
+    await page.getByText(/แสดง 2 จาก 2/).first().waitFor({ timeout: 5000 }) // ตัวเลขรวมต้องนับออร์เดอร์ค้างด้วย
   })
 
   await step('U3: ออร์เดอร์ที่ปิดแล้วจากวันก่อนไม่แสดงในค่าเริ่มต้น', async () => {
