@@ -4073,7 +4073,7 @@ export const shiftBills = (shiftId) => db.orders.filter((o) => o.channel === 'po
 // สรุปกะ: ยอดตามช่องทาง (ไม่นับบิลยกเลิก) · เงินสดที่ควรมี = ตั้งต้น + ขายเงินสด
 export function shiftSummary(shift) {
   const bills = shiftBills(shift.id)
-  const live = bills.filter((o) => o.status !== 'cancelled')
+  const live = bills.filter((o) => o.status !== 'cancelled' && o.status !== 'pos_parked') // บิลพักยังไม่มีการรับเงิน จึงไม่นับในสรุปกะ
   const byMethod = {}
   for (const o of live) {
     for (const p of o.payments) if (p.status === 'confirmed') byMethod[p.posMethod || 'cash'] = (byMethod[p.posMethod || 'cash'] || 0) + p.amount
@@ -4224,6 +4224,35 @@ export function posSale({ cart, customerId = null, couponIds = [], discount = 0,
   if (!quiet) notifyPosSale(o, rows)
   awardOrderRemote(o, (n) => notifyPointsEarned(o, n))
   return o
+}
+// พักบิลหน้าร้าน: เก็บตะกร้า/สมาชิก/คูปอง/ส่วนลดไว้ในออร์เดอร์ (สถานะ pos_parked) · ยังไม่รับชำระ ไม่ตัดสต็อก ไม่ให้แต้ม
+export function parkPosBill({ cart, customerId = null, couponIds = [], discount = 0 }) {
+  const shift = currentShift()
+  if (!shift) return { error: 'ต้องเปิดกะก่อนพักบิล' }
+  if (!cart.length) return { error: 'ตะกร้าว่าง' }
+  const ts = now()
+  const o = {
+    id: uid('o'), code: numbering.next('POS'), channel: 'pos', shiftId: shift.id, chatId: null,
+    customerId, pickupAt: ts.slice(0, 16), fulfillment: 'pickup', birthday: null, address: '', shippingFee: 0,
+    items: posItems(cart, new Date(ts)), adjustment: { amount: 0, reason: '' },
+    pointsUsed: null, couponsUsed: [], loyalty: null, vat: vatNow(), status: 'pos_parked', payments: [], cancel: null, history: [], createdAt: ts,
+    parked: { cart: cart.map((l) => ({ kind: l.kind, refId: l.refId, qty: l.qty, mods: l.mods || [], price: l.price ?? null })), couponIds: [...couponIds], discount: Number(discount) || 0 },
+  }
+  db.orders.unshift(o)
+  log(o, 'พักบิลหน้าร้าน (POS)')
+  return { order: o }
+}
+// เรียกบิลที่พักกลับมาขาย: คืนข้อมูลตะกร้าให้หน้าขาย แล้วปิดบิลที่พักเป็นยกเลิก (ไม่คืนสต็อกเพราะยังไม่ได้ตัด)
+export function resumeParkedPosBill(order) {
+  if (!order || order.channel !== 'pos' || order.status !== 'pos_parked') return { error: 'บิลนี้ไม่ได้พักไว้' }
+  const shift = currentShift()
+  if (!shift || order.shiftId !== shift.id) return { error: 'เรียกกลับได้เฉพาะในกะที่เปิดอยู่' }
+  const p = order.parked || {}
+  const before = order.status
+  setStatus(order, 'cancelled', 'เรียกกลับมาขาย (พักบิล)', { notify: false, sms: false })
+  if (order.status !== 'cancelled') { order.status = before; return { error: 'ไม่สามารถเรียกบิลที่พักกลับมาได้' } }
+  order.cancel = { reason: 'เรียกกลับมาขาย', kind: 'resumed', refunds: [], refundAmount: 0, at: now(), prevStatus: 'pos_parked' }
+  return { cart: (p.cart || []).map((l) => ({ ...l, mods: l.mods || [] })), customerId: order.customerId || null, couponIds: p.couponIds || [], discount: p.discount || 0 }
 }
 const paidOf = (rows) => round2(rows.reduce((s, l) => s + round2(Number(l.amount)), 0))
 const posRowsText = (rows) => rows.map((l) => POS_METHODS[l.method]).join(' + ')

@@ -337,3 +337,8 @@ pncode=$?
 [ "$pncode" = "0" ] && echo "✓ preorder_number.test.sql ผ่านทั้งหมด" || echo "✗ preorder_number.test.sql ล้มเหลว"
 [ "$pncode" = "0" ] || exit "$pncode"
 
+
+"${PSQL[@]}" -d "$DB" -f supabase/tests/pos_parked_guard.test.sql
+pkcode=$?
+[ "$pkcode" = "0" ] && echo "✓ pos_parked_guard.test.sql ผ่านทั้งหมด" || echo "✗ pos_parked_guard.test.sql ล้มเหลว"
+[ "$pkcode" = "0" ] || exit "$pkcode"
