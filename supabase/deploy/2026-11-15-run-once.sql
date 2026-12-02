@@ -429,7 +429,7 @@ as $$
 begin
   if (tg_op = 'INSERT' or new.status is distinct from old.status)
      and new.status not in ('draft', 'awaiting_payment', 'payment_reported', 'payment_confirmed', 'order_confirmed', 'preparing',
-                            'prepared', 'ready_to_ship', 'shipping', 'delivered', 'cancelled', 'pos_pending') then
+                            'prepared', 'ready_to_ship', 'shipping', 'delivered', 'cancelled', 'pos_pending', 'pos_parked') then
     raise exception 'invalid order status: %', new.status using errcode = '23514';
   end if;
   return new;
