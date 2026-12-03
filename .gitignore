@@ -9,3 +9,6 @@ tests/slip-samples/
 # ผลการสร้างแอปลูกค้า (สร้างใหม่ทุกครั้งใน CI)
 dist-customer/
 android-customer/
+
+# การตั้งค่าเฉพาะเครื่องของ Claude Code (ไม่ commit)
+.claude/settings.local.json
