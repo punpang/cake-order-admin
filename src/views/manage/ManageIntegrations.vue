@@ -66,7 +66,7 @@ const SAMPLE_PAGES = [
   { id: '104512345678901', name: db.shop.name },
   { id: '104598765432109', name: `${db.shop.name} สาขา 2` },
 ]
-const FB_STEPS = ['ขอสิทธิ์รับ-ส่งข้อความของเพจ', 'สมัครรับ webhook ของเพจ', 'ทดสอบรับข้อความ']
+const FB_STEPS = ['Requesting Page messaging permission', 'Subscribing to Page webhooks', 'Testing message delivery']
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const conn = reactive({ key: '', stage: 'start', pageId: '', done: 0, error: '', nonce: '', pages: [], note: '' })
@@ -95,7 +95,7 @@ async function fbLogin() {
 async function runConnect() {
   conn.error = ''
   if (conn.key === 'facebook' && fbReal) {
-    if (!conn.pageId) return (conn.error = 'เลือกเพจก่อน')
+    if (!conn.pageId) return (conn.error = 'Select a Page first')
     conn.stage = 'steps'
     conn.done = 0
     const r = await fbConnectCall(await getSupabase(), 'select', { nonce: conn.nonce, pageId: conn.pageId })
@@ -138,7 +138,7 @@ onMounted(async () => {
       const d = JSON.parse(atob(String(q.d || '').replace(/-/g, '+').replace(/_/g, '/')))
       extra = ` (เพจที่ได้ ${Number(d.a) || 0} · มี token ${Number(d.t) || 0} · เพจที่เลือกไว้ ${Number(d.g) || 0} · HTTP ${Number(d.s) || 0} · สิทธิ์ที่ได้รับ: ${Array.isArray(d.p) && d.p.length ? d.p.map((x) => String(x).slice(0, 40)).join(', ') : 'ไม่มี'}${d.ty ? ` · token ${String(d.ty).slice(0, 20)}${d.v === 0 ? ' (ไม่ถูกต้อง)' : ''}` : ''}${Array.isArray(d.e) && d.e.length ? ` · ผลดึงเพจ [สถานะ,code,sub]: ${d.e.slice(0, 8).map((x) => '[' + [].concat(x).slice(0, 3).map((n) => Number(n) || 0).join(',') + ']').join(' ')}` : ''}${d.m ? ` · ข้อความจาก Facebook: ${String(d.m).slice(0, 150)}` : ''})`
     } catch { /* ไม่มีรหัสวินิจฉัย */ }
-    return (conn.error = (FB_ERRORS[q.m] || 'เชื่อม Facebook ไม่สำเร็จ') + extra)
+    return (conn.error = (FB_ERRORS[q.m] || 'Facebook connection failed') + extra)
   }
   if (q.fb === 'choose' && /^[0-9a-f]{48}$/.test(String(q.n || ''))) {
     conn.stage = 'login'
@@ -157,7 +157,7 @@ onMounted(async () => {
 })
 async function disconnect(k) {
   if (k === 'facebook' && fbReal) {
-    if (!(await askConfirm({ title: 'ยกเลิกการเชื่อม Facebook Page', message: `${db.integrations[k].accountName} · แชทใหม่จากช่องทางนี้จะไม่เข้ามา`, okText: 'ยกเลิกการเชื่อม', danger: true }))) return
+    if (!(await askConfirm({ title: 'Disconnect Facebook Page', message: 'New chats from this channel will stop coming in.', okText: 'Disconnect', danger: true }))) return
     const r = await fbConnectCall(await getSupabase(), 'disconnect')
     if (!r.ok) return Object.assign(testRes, { key: k, text: '', error: r.error || 'ยกเลิกการเชื่อมไม่สำเร็จ' })
     return disconnectIntegration(k)
@@ -183,17 +183,17 @@ async function disconnect(k) {
           <AppSwitch v-model="db.integrations[k].enabled" :aria-label="`เปิดใช้ช่องทาง ${c.label}`" />
         </div>
         <div class="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
-          <span v-if="db.integrations[k].status === 'connected'" class="rounded-full bg-success-50 px-2 py-0.5 font-semibold text-success-700">เชื่อมแล้ว · {{ db.integrations[k].accountName }}</span>
-          <span v-else class="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">{{ CONNECTABLE.includes(k) ? 'ยังไม่เชื่อม' : 'ยังไม่เชื่อมต่อ (รอต่อเซิร์ฟเวอร์)' }}</span>
+          <span v-if="db.integrations[k].status === 'connected'" class="rounded-full bg-success-50 px-2 py-0.5 font-semibold text-success-700">Connected · {{ db.integrations[k].accountName }}</span>
+          <span v-else class="rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">{{ CONNECTABLE.includes(k) ? 'Not connected' : 'ยังไม่เชื่อมต่อ (รอต่อเซิร์ฟเวอร์)' }}</span>
           <span class="rounded-full bg-brand-50 px-2 py-0.5 text-brand-800">{{ c.audience === 'team' ? 'แจ้งทีมภายใน' : 'ส่งลูกค้า' }}</span>
         </div>
         <p class="text-xs text-stone-500">{{ c.prep }}</p>
         <template v-if="CONNECTABLE.includes(k)">
           <div v-if="db.integrations[k].status === 'connected'" class="mt-3 flex flex-wrap items-center gap-2">
-            <span class="text-xs text-stone-500">เมื่อ {{ dateTime(db.integrations[k].connectedAt) }}<template v-if="db.integrations[k].tokenHint"> · token ••••{{ db.integrations[k].tokenHint }}</template></span>
-            <button type="button" class="btn-outline ml-auto h-9 px-3 text-sm" @click="disconnect(k)">ยกเลิกการเชื่อม</button>
+            <span class="text-xs text-stone-500">Connected {{ dateTime(db.integrations[k].connectedAt) }}<template v-if="db.integrations[k].tokenHint"> · token ••••{{ db.integrations[k].tokenHint }}</template></span>
+            <button type="button" class="btn-outline ml-auto h-9 px-3 text-sm" @click="disconnect(k)">Disconnect</button>
           </div>
-          <button v-else type="button" class="btn-primary mt-3 h-10 w-full" @click="openConnect(k)">เชื่อม Facebook</button>
+          <button v-else type="button" class="btn-primary mt-3 h-10 w-full" @click="openConnect(k)">Connect Facebook</button>
         </template>
         <template v-else-if="k === 'sms'">
           <div class="mt-3 space-y-2 text-xs text-stone-500">
@@ -310,16 +310,16 @@ async function disconnect(k) {
     </AppModal>
 
     <!-- modal เชื่อมบัญชี -->
-    <AppModal v-if="conn.key" :title="'เชื่อม Facebook Page'" @close="closeConnect">
+    <AppModal v-if="conn.key" :title="'Connect Facebook Page'" @close="closeConnect">
       <p v-if="conn.error && conn.key === 'facebook'" class="mb-3 flex items-center gap-2 rounded-xl bg-danger-50 p-2 text-sm text-danger-700"><AppIcon name="alert" :size="16" /> {{ conn.error }}</p>
       <!-- Facebook -->
       <template v-if="conn.key === 'facebook'">
         <div v-if="conn.stage === 'start' || conn.stage === 'login'" class="space-y-3 text-sm text-stone-600">
-          <p>เข้าสู่ระบบด้วยบัญชีที่เป็นแอดมินเพจ แล้วเลือกเพจที่ต้องการให้แชทเข้ามาที่ศูนย์รวมแชท</p>
-          <button type="button" class="btn-primary h-11 w-full" :disabled="conn.stage === 'login'" @click="fbLogin">{{ conn.stage === 'login' ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบด้วย Facebook' }}</button>
+          <p>Log in with an account that is an admin of the Page, then select the Page whose chats should appear in the inbox.</p>
+          <button type="button" class="btn-primary h-11 w-full" :disabled="conn.stage === 'login'" @click="fbLogin">{{ conn.stage === 'login' ? 'Logging in…' : 'Log in with Facebook' }}</button>
         </div>
         <div v-else-if="conn.stage === 'pick'" class="space-y-2">
-          <div class="label">เลือกเพจ</div>
+          <div class="label">Select a Page</div>
           <label v-for="pg in fbPages" :key="pg.id" class="flex cursor-pointer items-center gap-3 rounded-xl border p-3" :class="conn.pageId === pg.id ? 'border-brand-400 bg-brand-50' : 'border-stone-200'">
             <input v-model="conn.pageId" type="radio" :value="pg.id" />
             <span class="font-medium text-stone-900">{{ pg.name }}</span>
@@ -333,12 +333,12 @@ async function disconnect(k) {
           <AppIcon :name="i < conn.done ? 'check' : 'clock'" :size="16" /> {{ t }}
         </li>
       </ul>
-      <p v-if="conn.stage === 'done'" class="mt-3 rounded-xl bg-success-50 p-3 text-sm font-semibold text-success-700">เชื่อมแล้ว · {{ db.integrations[conn.key].accountName }}</p>
+      <p v-if="conn.stage === 'done'" class="mt-3 rounded-xl bg-success-50 p-3 text-sm font-semibold text-success-700">Connected · {{ db.integrations[conn.key].accountName }}</p>
       <template #footer>
-        <button v-if="conn.stage === 'done'" class="btn-primary flex-1 sm:flex-none" @click="closeConnect">เสร็จ</button>
+        <button v-if="conn.stage === 'done'" class="btn-primary flex-1 sm:flex-none" @click="closeConnect">Done</button>
         <template v-else>
-          <button class="btn-outline flex-1 sm:flex-none" :disabled="conn.stage === 'steps'" @click="closeConnect">ยกเลิก</button>
-          <button v-if="conn.stage === 'pick'" class="btn-primary flex-1 sm:flex-none" @click="runConnect">เชื่อมต่อ</button>
+          <button class="btn-outline flex-1 sm:flex-none" :disabled="conn.stage === 'steps'" @click="closeConnect">Cancel</button>
+          <button v-if="conn.stage === 'pick'" class="btn-primary flex-1 sm:flex-none" @click="runConnect">Connect</button>
         </template>
       </template>
     </AppModal>
